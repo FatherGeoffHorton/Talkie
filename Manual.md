@@ -265,7 +265,7 @@ Each `[CHARACTER]` section describes one character. Only `Name` is required.
 | `Sex` | `M` or `F` (also `male`, `female`) | Not set | Picks a male or female default voice, and the hair style and build; see below. |
 | `Skin` | `light`, `fair`, `medium`, `tan`, `brown`, `dark`, or a hex code | A different tone for each character | Head and hands |
 | `Hair` | `brown`, `black`, `gray` (or `grey`), `red`, `blond`, `auburn`, `white`, `none`, or a hex code | Dark brown, black, auburn, brown in turn | Hair color. `none` (or `bald`) means no hair. |
-| `Hat` | `none`, `cap`, `top`, `bow`, `beanie` | `none` | `cap` is a baseball cap in a shade of the outfit color, `top` a top hat with a band in the outfit color, `bow` a pink hair bow, `beanie` a knit cap with a pompom in shades of the outfit color. `top hat` and `knit cap` also work. |
+| `Hat` | `none`, `cap`, `top`, `bow`, `beanie` | `none` | `cap` is a baseball cap in a shade of the outfit color, `top` a top hat with a band in the outfit color, `bow` a hair bow in the outfit color, `beanie` a knit cap with a pompom in shades of the outfit color. `top hat` and `knit cap` also work. |
 | `Outfit` | `normal`, `robes` | `normal` | `normal` is a shirt and dark trousers. `robes` is a long plain robe, fitted at the shoulders and flaring slightly to the ankles, with long sleeves. |
 | `OutfitColor` | A color name (below) or a hex code | Blue, red, green, purple, orange, teal in turn | Shirt and sleeves, or the robe |
 | `Voice` | A voice name, or the path to a Piper `.onnx` voice file | A default voice; see [Voices](#voices) | Who speaks the lines |
@@ -273,7 +273,7 @@ Each `[CHARACTER]` section describes one character. Only `Name` is required.
 
 **Color names** for `OutfitColor`: red, orange, yellow, green, blue, purple, pink, brown, black, white, gray (or grey), navy, teal, maroon, gold, tan, beige, olive, cyan, violet, crimson, lavender, silver.
 
-**Hex codes** start with `0x`, followed by 6 or 3 hex digits: `0x3b7dd8`, or `0x38d` for `0x3388dd`. They're written with `0x` rather than `#` because `#` starts a comment; `OutfitColor = #3b7dd8` is an error that says so.
+**Hex codes** start with `0x`, followed by 6 or 3 hex digits: `0x3b7dd8`, or `0x38d` for `0x3388dd`. They're written with `0x` rather than `#` because `#` starts a comment; `OutfitColor = #3b7dd8` is therefore an error.
 
 **What Sex changes.**
 - **Voice:** if `Voice` is empty, the character gets an unused default voice of that sex. Talkies knows the sex of the usual macOS, Windows, espeak and Piper voices. A voice named in `Voice` is always used as asked, whatever its sex.
@@ -314,7 +314,7 @@ Name: [gesture] Words, [CAMERA SHOT] more words [gesture] and more.
 - The name comes first, then a colon. It must belong to a `[CHARACTER]`, in any case.
 - Everything after the colon is spoken, except what's in brackets.
 - **Square brackets** hold a gesture or a camera shot, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
-- **Parentheses** hold stage directions, which are not spoken: `Pam: I'm fine (she isn't).` speaks "I'm fine." A gesture name in parentheses, like `(wave)`, also works as a gesture.
+- **Parentheses** can also hold a gesture. Anything else in parentheses is ignored (except the comment characters).
 - Each dialogue line is spoken separately, with a short gap between lines. To keep talking with the same character, write the name again on the next line.
 
 **How a mid-line marker is timed.** Talkies works out how far through the words the marker is, then moves it to the nearest quiet moment in the voice, usually the gap between two words. Commas help: `Good morning, [CLOSEUP] everyone!` cuts in the pause after the comma.

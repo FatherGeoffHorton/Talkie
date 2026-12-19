@@ -599,11 +599,11 @@ def make_character(c, x, index):
         add(h, sphere(0.31, 28, 14, thl=math.pi * 0.36), bm, (0, 0.27, 0), scale=(1, 1.15, 1))  # crown, down to y = 0.42
         add(h, cylinder(0.285, 0.285, 0.07, 28, open_ended=True), bm, (0, 0.45, 0))             # band
         add(h, sphere(0.07, 16, 10), mat(c["color"], 0.95), (0, 0.66, 0))                         # pompom
-    elif hat == "bow":
-        bm = mat("#ff6fa8", 0.5)
-        add(h, cylinder(0, 0.08, 0.16, 14), bm, (0.1, 0.52, -0.02), (0, 0, math.pi / 2))
-        add(h, cylinder(0, 0.08, 0.16, 14), bm, (-0.1, 0.52, -0.02), (0, 0, -math.pi / 2))
-        add(h, sphere(0.045, 12, 8), bm, (0, 0.52, -0.02))
+    elif hat == "bow":  # hair bow in the outfit color
+        bm, by = mat(c["color"], 0.5), 0.55 if c.get("hair") == "none" else 0.6  # sits on the hair, or the bare head
+        add(h, cylinder(0, 0.08, 0.16, 14), bm, (0.1, by, -0.03), (0, 0, math.pi / 2))
+        add(h, cylinder(0, 0.08, 0.16, 14), bm, (-0.1, by, -0.03), (0, 0, -math.pi / 2))
+        add(h, sphere(0.045, 12, 8), bm, (0, by, -0.03))
     return ch
 
 
