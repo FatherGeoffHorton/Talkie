@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Talkies</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./three.module.js" } }
+</script>
+</head>
+<body>
+<header>
+  <h1>Talkies</h1>
+  <span class="tag">type a script, get a cartoon</span>
+</header>
+<main>
+  <section class="left">
+    <textarea id="script" spellcheck="false"></textarea>
+    <div class="buttons">
+      <button id="preview" class="primary">▶ Preview</button>
+      <button id="stop">■ Stop</button>
+      <button id="export">⬇ Make MP4</button>
+    </div>
+    <div id="status" class="status">Ready.</div>
+    <div class="progress"><div id="bar"></div></div>
+    <details class="help" open>
+      <summary>How to write a script</summary>
+      <table>
+        <tr><td><code>[SETUP]</code></td><td>First section: <code>Title = "My Movie"</code>, <code>Setting = room</code> (or <code>park</code>, <code>lab</code>, <code>beach</code>), <code>Style = toon</code> (or <code>normal</code>)</td></tr>
+        <tr><td><code>[CHARACTER]</code></td><td>One per character (up to 4): <code>Name = Bob</code>, <code>Sex = M</code>/<code>F</code>, <code>Skin</code>, <code>Hair</code> (a color or <code>none</code>), <code>Hat</code> (none, cap, top, bow, beanie), <code>Outfit</code> (normal, robes), <code>OutfitColor</code>, <code>Voice</code>, <code>Speed</code> (words per minute)</td></tr>
+        <tr><td><code>[SCRIPT]</code></td><td>Last section: the dialogue</td></tr>
+        <tr><td><code>Bob: Hello there.</code></td><td>A line of dialogue</td></tr>
+        <tr><td><code>Bob: [wave] Hi, [CLOSEUP] Ann!</code></td><td>Gestures and camera shots in brackets, anywhere in a line. Gestures: wave, point, shrug, nod, shake, facepalm, armsup, think, thumbsup, sad, bow</td></tr>
+        <tr><td><code>[bow ALL]</code>, <code>[wave Ann Bob]</code></td><td>Names after a gesture: those characters do it together. On a line of its own, the movie waits while they do it.</td></tr>
+        <tr><td><code>[WIDE]</code> <code>[TWO SHOT]</code> <code>[HIGH]</code></td><td>Camera shots that show everyone</td></tr>
+        <tr><td><code>[CLOSEUP Bob]</code> <code>[OVER Bob]</code> <code>[LOW Bob]</code></td><td>Close-up, over Bob's shoulder, looking up at Bob</td></tr>
+        <tr><td><code>[AUTO]</code></td><td>Let the camera pick shots for each line</td></tr>
+        <tr><td><code>[PAUSE 1.5]</code></td><td>Silence, in seconds (on its own line)</td></tr>
+        <tr><td><code># note</code> <code>// note</code> <code>/* … */</code></td><td>Comments. Nothing is case-sensitive.</td></tr>
+      </table>
+      <p>Voices (English, from your Mac): <span id="voices">loading…</span></p>
+    </details>
+  </section>
+  <section class="right">
+    <canvas id="stage" width="1280" height="720"></canvas>
+    <div id="result"></div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

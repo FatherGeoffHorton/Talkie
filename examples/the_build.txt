@@ -1,0 +1,32 @@
+[SETUP]
+Title = "The Build"
+Setting = lab
+
+[CHARACTER]
+Name = Raj
+Sex = M
+Skin = brown
+Hair = black
+OutfitColor = teal
+
+[CHARACTER]
+Name = Dee
+Sex = F
+Hair = red
+Hat = top
+OutfitColor = purple
+
+[SCRIPT]
+[WIDE]
+Raj: [wave] Dee, did the build pass?
+[CLOSEUP Dee]
+Dee: [nod] It passed.
+[OVER Dee]
+Raj: [armsup] Finally! Ship it!
+[CLOSEUP Dee]
+Dee: [think] It passed because I deleted all the tests.
+[PAUSE 1]
+[LOW Raj]
+Raj: [facepalm] Put them back.
+[TWO SHOT]
+Dee: [shrug] They were failing. [thumbsup] Now they're not.

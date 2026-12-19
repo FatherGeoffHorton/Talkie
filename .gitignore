@@ -1,0 +1,17 @@
+# Made while rendering
+jobs/
+movies/
+frames/
+*.mp4
+__pycache__/
+*.pyc
+
+# System and editor files
+.DS_Store
+Thumbs.db
+.claude/
+
+# Personal scripts and notes, not part of the project
+Intro.txt
+MyIntro.txt
+lingo.txt
