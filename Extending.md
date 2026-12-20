@@ -283,7 +283,7 @@ Color names live only in `server.py`, which turns them into hex codes before the
 
 | Table | Used by |
 |---|---|
-| `STANDARD_COLORS` | `OutfitColor` |
+| `STANDARD_COLORS` | `OutfitColor`, `CapColor`, `BowColor` |
 | `SKIN_COLORS` | `Skin` |
 | `HAIR_COLORS` | `Hair` |
 

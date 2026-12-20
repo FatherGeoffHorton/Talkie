@@ -586,7 +586,7 @@ def make_character(c, x, index):
                 (0, 0.25, -0.02), scale=(1, 1.08, 0.98))
     hat = c.get("hat", "none")
     if hat == "cap":
-        cm = mat(c["color"], 0.7, f=0.5)
+        cm = mat(c["cap_color"], 0.7) if c.get("cap_color") else mat(c["color"], 0.7, f=0.5)  # else a shade of the outfit
         add(h, sphere(0.29, 28, 12, thl=math.pi / 2), cm, (0, 0.33, 0))
         add(h, cylinder(0.2, 0.2, 0.02, 24, th0=-math.pi / 2, thl=math.pi), cm, (0, 0.34, 0.2), scale=(1, 1, 1.1))
     elif hat == "top":
@@ -600,7 +600,7 @@ def make_character(c, x, index):
         add(h, cylinder(0.285, 0.285, 0.07, 28, open_ended=True), bm, (0, 0.45, 0))             # band
         add(h, sphere(0.07, 16, 10), mat(c["color"], 0.95), (0, 0.66, 0))                         # pompom
     elif hat == "bow":  # hair bow in the outfit color
-        bm, by = mat(c["color"], 0.5), 0.55 if c.get("hair") == "none" else 0.6  # sits on the hair, or the bare head
+        bm, by = mat(c.get("bow_color") or c["color"], 0.5), 0.55 if c.get("hair") == "none" else 0.6  # sits on the hair, or the bare head
         add(h, cylinder(0, 0.08, 0.16, 14), bm, (0.1, by, -0.03), (0, 0, math.pi / 2))
         add(h, cylinder(0, 0.08, 0.16, 14), bm, (-0.1, by, -0.03), (0, 0, -math.pi / 2))
         add(h, sphere(0.045, 12, 8), bm, (0, by, -0.03))

@@ -268,10 +268,12 @@ Each `[CHARACTER]` section describes one character. Only `Name` is required.
 | `Hat` | `none`, `cap`, `top`, `bow`, `beanie` | `none` | `cap` is a baseball cap in a shade of the outfit color, `top` a top hat with a band in the outfit color, `bow` a hair bow in the outfit color, `beanie` a knit cap with a pompom in shades of the outfit color. `top hat` and `knit cap` also work. |
 | `Outfit` | `normal`, `robes` | `normal` | `normal` is a shirt and dark trousers. `robes` is a long plain robe, fitted at the shoulders and flaring slightly to the ankles, with long sleeves. |
 | `OutfitColor` | A color name (below) or a hex code | Blue, red, green, purple, orange, teal in turn | Shirt and sleeves, or the robe |
+| `CapColor` | A color name or a hex code | A darker shade of the outfit color | The baseball cap, with `Hat = cap`. `Cap_Color` also works. |
+| `BowColor` | A color name or a hex code | The outfit color | The hair bow, with `Hat = bow`. `Bow_Color` also works. |
 | `Voice` | A voice name, or the path to a Piper `.onnx` voice file | A default voice; see [Voices](#voices) | Who speaks the lines |
 | `Speed` | Words per minute, 60 to 400 | `165` | How fast the character talks |
 
-**Color names** for `OutfitColor`: red, orange, yellow, green, blue, purple, pink, brown, black, white, gray (or grey), navy, teal, maroon, gold, tan, beige, olive, cyan, violet, crimson, lavender, silver.
+**Color names** for `OutfitColor`, `CapColor` and `BowColor`: red, orange, yellow, green, blue, purple, pink, brown, black, white, gray (or grey), navy, teal, maroon, gold, tan, beige, olive, cyan, violet, crimson, lavender, silver.
 
 **Hex codes** start with `0x`, followed by 6 or 3 hex digits: `0x3b7dd8`, or `0x38d` for `0x3388dd`. They're written with `0x` rather than `#` because `#` starts a comment; `OutfitColor = #3b7dd8` is therefore an error.
 

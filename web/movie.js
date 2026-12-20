@@ -346,7 +346,7 @@ function makeCharacter(c, x) {
       head.add(mesh(new THREE.SphereGeometry(0.292, 24, 12, Math.PI * 0.95, Math.PI * 1.1, 0, Math.PI * 0.53), hairM, { pos: [0, 0.25, -0.02], scale: [1, 1.08, 0.98] }));
   }
   if (c.hat === 'cap') {
-    const capM = mat(shade(c.color, 0.7).getStyle());
+    const capM = mat(c.cap_color || shade(c.color, 0.7).getStyle());  // else a shade of the outfit
     head.add(mesh(new THREE.SphereGeometry(0.29, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), capM, { pos: [0, 0.33, 0] }));
     head.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 24, 1, false, -Math.PI / 2, Math.PI), capM, { pos: [0, 0.34, 0.2], scale: [1, 1, 1.1] }));
   } else if (c.hat === 'top') {
@@ -361,7 +361,7 @@ function makeCharacter(c, x) {
     head.add(mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.07, 28, 1, true), band, { pos: [0, 0.45, 0] }));  // band
     head.add(mesh(new THREE.SphereGeometry(0.07, 16, 10), mat(shade(c.color, 0.95).getStyle()), { pos: [0, 0.66, 0] }));  // pompom
   } else if (c.hat === 'bow') {  // hair bow in the outfit color
-    const bm = mat(c.color, { roughness: 0.5 }), by = c.hair === 'none' ? 0.55 : 0.6;  // sits on the hair, or the bare head
+    const bm = mat(c.bow_color || c.color, { roughness: 0.5 }), by = c.hair === 'none' ? 0.55 : 0.6;  // sits on the hair, or the bare head
     head.add(mesh(new THREE.ConeGeometry(0.08, 0.16, 12), bm, { pos: [0.1, by, -0.03], rot: [0, 0, Math.PI / 2] }));
     head.add(mesh(new THREE.ConeGeometry(0.08, 0.16, 12), bm, { pos: [-0.1, by, -0.03], rot: [0, 0, -Math.PI / 2] }));
     head.add(mesh(new THREE.SphereGeometry(0.045, 12, 8), bm, { pos: [0, by, -0.03] }));

@@ -259,6 +259,10 @@ def make_character(o, i, line_of):
     color = o.get("outfitcolor")
     if color:
         color = color_value(color, STANDARD_COLORS, "outfit color", line_of("outfitcolor"))
+    extra = {}  # CapColor, BowColor: when not given, the renderers use the outfit color
+    for key, label in (("capcolor", "cap color"), ("bowcolor", "bow color")):
+        if o.get(key):
+            extra[key.replace("color", "_color")] = color_value(o[key], STANDARD_COLORS, label, line_of(key))
     skin = o.get("skin")
     if skin:
         skin = color_value(skin, SKIN_COLORS, "skin color", line_of("skin"))
@@ -272,6 +276,7 @@ def make_character(o, i, line_of):
         "hair": hair,
         "outfit": outfit,
         "rate": rate,
+        **extra,
     }
 
 
@@ -283,8 +288,9 @@ def parse_new(lines):
                       "resolution": "resolution", "size": "resolution", **ENV_KEYS},
             "CHARACTER": {"name": "name", "sex": "sex", "skin": "skin", "hair": "hair", "hat": "hat",
                           "outfit": "outfit", "outfitcolor": "outfitcolor", "color": "outfitcolor",
+                          "capcolor": "capcolor", "bowcolor": "bowcolor",
                           "voice": "voice", "speed": "speed", "rate": "speed"}}
-    shown = {"outfitcolor": "OutfitColor"}
+    shown = {"outfitcolor": "OutfitColor", "capcolor": "CapColor", "bowcolor": "BowColor"}
 
     def check_name(c):
         if c is None:
@@ -410,9 +416,10 @@ def parse_old(lines):
             for p in parts[1:]:
                 if "=" in p:
                     k, v = p.split("=", 1)
-                    k = {"rate": "speed", "color": "outfitcolor"}.get(k.lower(), k.lower())
+                    k = re.sub(r"[\s_]", "", k.lower())
+                    k = {"rate": "speed", "color": "outfitcolor"}.get(k, k)
                     v = v.replace("_", " ")
-                    if k in ("outfitcolor", "skin", "hair") and v.startswith("#"):
+                    if k in ("outfitcolor", "capcolor", "bowcolor", "skin", "hair") and v.startswith("#"):
                         v = "0x" + v[1:]  # the older format writes hex colors with #
                     opts[k] = v
             cast.setdefault(name, {}).update(opts)
