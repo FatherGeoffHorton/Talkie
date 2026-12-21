@@ -4,9 +4,10 @@ Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write w
 
 - [Setup](#setup)
   - [Getting Talkies](#getting-talkies)
-  - [macOS](#macos)
-  - [Windows](#windows)
-  - [Linux](#linux)
+  - [Installing dependencies](#installing-dependencies)
+    - [macOS](#macos)
+    - [Windows](#windows)
+    - [Linux](#linux)
   - [Check that everything works](#check-that-everything-works)
   - [Troubleshooting](#troubleshooting)
 - [Quick start](#quick-start)
@@ -35,16 +36,7 @@ Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write w
 
 ## Setup
 
-Talkies is a folder of files (`talkies.py`, `tts.py`, `server.py`, `blender_render.py`, `web/` and `examples/`). [Get it from GitHub](#getting-talkies), put the folder anywhere you like, then install what it needs. Once it's set up, Talkies doesn't need an internet connection.
-
-| Needed | What for |
-|---|---|
-| Python 3.9 or newer, with numpy | Runs Talkies and measures the voices for lip sync |
-| ffmpeg | Converts audio and builds the MP4 |
-| Blender (tested with 5.3) | Draws the frames. A web browser (Chrome, Edge, Opera or Firefox) can be used instead (`--browser`). |
-| Voices | Built into macOS and Windows. On Linux, install espeak-ng or Piper. |
-
-In the commands below, `cd` into the Talkies folder first.
+Talkies is a folder of files (`talkies.py`, `tts.py`, `server.py`, `blender_render.py`, `web/` and `examples/`). [Get it from GitHub](#getting-talkies), put the folder anywhere you like, then [install its dependencies](#installing-dependencies). Once it's set up, Talkies doesn't need an internet connection.
 
 ### Getting Talkies
 
@@ -72,7 +64,18 @@ If you don't have git:
 
 **Without git.** On the GitHub page, click the green **Code** button, then **Download ZIP**. Unzip it wherever you like. The folder is called `Talkie-main`; you can rename it. To update, download a new ZIP and copy your own scripts across.
 
-### macOS
+### Installing dependencies
+
+| Needed | What for |
+|---|---|
+| Python 3.9 or newer, with numpy | Runs Talkies and measures the voices for lip sync |
+| ffmpeg | Converts audio and builds the MP4 |
+| Blender (tested with 5.3) | Draws the frames. A web browser (Chrome, Edge, Opera or Firefox) can be used instead (`--browser`). |
+| Voices | Built into macOS and Windows. On Linux, install espeak-ng or Piper. |
+
+In the commands below, `cd` into the Talkies folder first.
+
+#### macOS
 
 1. **Homebrew** (if you don't have it): follow the one-line install at https://brew.sh.
 2. **Python, numpy and ffmpeg:**
@@ -83,7 +86,7 @@ If you don't have git:
 3. **Blender:** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications. It can also live on an external drive, as long as the drive is connected when you render.
 4. **Voices:** already installed. For better ones, see [Voices](#voices).
 
-### Windows
+#### Windows
 
 1. **Python:** install from https://www.python.org/downloads/ (tick "Add python.exe to PATH"), or in a terminal:
    ```powershell
@@ -111,7 +114,7 @@ Run Talkies with `py` instead of `python3`:
 py talkies.py examples\the_spec.txt --open
 ```
 
-### Linux
+#### Linux
 
 For Debian and Ubuntu; other distributions have the same packages under similar names.
 
