@@ -268,10 +268,12 @@ A gesture returns **offsets** from the resting pose. Talkies eases them in over 
 | `torsoX` | Lean | Leans forward | `facepalm` |
 | `torsoY` | Body turn | Turns the body to one side (negative: the other) | `point` |
 | `lift` | Shoulders up | Shoulders rise (meters) | `shrug`: `0.04` |
-| `browUp` | Eyebrows | Raised | `shrug`, `armsup` |
+| `browUp` | Eyebrows | Raised | `shrug`, `armsup`, `laugh` |
 | `thumb` | Thumb | Shows the thumb (0 to 1) | `thumbsup` |
 | `away` | Looking | Turns head and eyes from whoever they're talking to, toward the front (0 to 1) | `sad` |
 | `eyesDown` | Eyes | Looks down (0 to 1) | `sad` |
+| `mouthOpen` | Mouth | Opens the mouth (0 to 1), even when not speaking; speech opens it further if louder | `laugh` |
+| `squint` | Eyes | Narrows the eyes (0 to 1) | `laugh` |
 
 Angles are in radians: 0.5 is about 30°, and 1.57 is a right angle. When unsure of a direction, render a frame with each sign and look.
 

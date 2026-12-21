@@ -43,7 +43,7 @@ STYLE_ALIASES = {"cartoon": "toon", "cel": "toon", "celshaded": "toon", "3d": "n
 SET_ALIASES = {"livingroom": "room", "computerlab": "lab", "seaside": "beach"}
 # Gestures and how long each lasts, in seconds. The renderers get these lengths from the plan.
 GESTURE_LEN = {"wave": 1.6, "point": 1.4, "shrug": 1.3, "nod": 1.1, "shake": 1.2, "facepalm": 2.0, "armsup": 1.6,
-               "think": 2.2, "thumbsup": 1.8, "sad": 2.4, "bow": 1.8}
+               "think": 2.2, "thumbsup": 1.8, "sad": 2.4, "bow": 1.8, "laugh": 2.0}
 GESTURES = set(GESTURE_LEN) | {"none"}
 EVERYONE = {"all", "everyone", "everybody"}
 LEAD_IN, GAP, TAIL = 0.7, 0.3, 1.2

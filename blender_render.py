@@ -30,7 +30,7 @@ PLAN = json.load(open(os.path.join(JOB, "plan.json")))
 FPS = PLAN["fps"]
 TOON = PLAN.get("style") == "toon"
 INK_COLOR, INK_WIDTH = "#15151a", float(OPT.get("ink", 0.014))  # outline color and thickness (m)
-_sh = float(OPT.get("shade", 0.58))  # brightness of the shadow side, with a slight cool tint
+_sh = float(OPT.get("shade", 1.0))  # brightness of the shadow side: 1 = none, flat color (try 0.58 for two tones)
 TOON_SHADOW = (_sh, _sh, min(1.0, _sh + 0.08))
 TOON_THRESHOLD = float(OPT.get("cut", 0.55))  # light level where shadow turns to lit
 
@@ -73,7 +73,8 @@ def mat(color, rough=0.75, emit=None, emit_strength=0.0, f=1.0):
 
 
 def toon_nodes(m, base, emit, emit_strength):
-    """Cartoon shading: the object's flat color, darkened to one shadow tone where light doesn't reach."""
+    """Cartoon shading: the object's flat color, darkened to TOON_SHADOW where light doesn't reach
+    (by default TOON_SHADOW is white, so every surface is one flat color)."""
     nt = m.node_tree
     nt.nodes.clear()
     n = nt.nodes.new
@@ -312,7 +313,7 @@ def sun_light(name, pos, strength, color, angle_deg, shadow=True):
     d.energy = strength
     d.color = hex_lin(color)
     d.angle = math.radians(0.3 if TOON else angle_deg)  # hard-edged shadows for cartoons
-    d.use_shadow = shadow
+    d.use_shadow = shadow and not TOON  # the toon style has no cast shadows
     o = bpy.data.objects.new(name, d)
     COL.objects.link(o)
     o.rotation_mode = "QUATERNION"
@@ -410,6 +411,7 @@ def build_set(name):
         shade_m.use_backface_culling = False
         add(lamp, cylinder(0.2, 0.35, 0.4, 24, open_ended=True), shade_m, (0, 1.7, 0))
         bulb = bpy.data.lights.new("bulb", "POINT"); bulb.energy = 40; bulb.color = hex_lin("#ffcf80")
+        bulb.use_shadow = not TOON
         bo = bpy.data.objects.new("bulb", bulb); COL.objects.link(bo); bo.parent = lamp; bo.location = (0, 1.65, 0)
         add(g, circle(2.6, 64), mat("#7d4b6b", rough=0.95), (0, 0.004, 0.2), (-math.pi / 2, 0, 0), (1.4, 1, 1), shadow=False)
         add(g, ring(2.3, 2.45, 64), mat("#d8b56a", rough=0.95), (0, 0.006, 0.2), (-math.pi / 2, 0, 0), (1.4, 1, 1), shadow=False)
@@ -587,8 +589,9 @@ def make_character(c, x, index):
     hat = c.get("hat", "none")
     if hat == "cap":
         cm = mat(c["cap_color"], 0.7) if c.get("cap_color") else mat(c["color"], 0.7, f=0.5)  # else a shade of the outfit
-        add(h, sphere(0.29, 28, 12, thl=math.pi / 2), cm, (0, 0.33, 0))
-        add(h, cylinder(0.2, 0.2, 0.02, 24, th0=-math.pi / 2, thl=math.pi), cm, (0, 0.34, 0.2), scale=(1, 1, 1.1))
+        cap = grp(h, (0, 0.33, 0), (-CAP_TILT, 0, 0))  # tipped back, so the brim clears the eyebrows
+        add(cap, sphere(0.29, 28, 12, thl=math.pi / 2), cm)
+        add(cap, cylinder(0.2, 0.2, 0.02, 24, th0=-math.pi / 2, thl=math.pi), cm, (0, 0.01, 0.2), scale=(1, 1, 1.1))
     elif hat == "top":
         hm = mat("#1d1d22", 0.5)
         add(h, cylinder(0.34, 0.34, 0.03, 28), hm, (0, 0.48, 0))
@@ -609,6 +612,15 @@ def make_character(c, x, index):
 
 # ------------------------------------------------------------------ gestures
 GESTURE_LEN = PLAN["gesture_len"]  # set in server.py
+def forehead_z(x, y):
+    """How far forward the head's surface is at (x, y): the head is a sphere of radius 0.27 at
+    (0, 0.24, 0), scaled (1, 1.08, 0.95). Eyebrows sit on it instead of floating in front."""
+    k = 1 - (x / 0.27) ** 2 - ((y - 0.24) / (0.27 * 1.08)) ** 2
+    return 0.27 * 0.95 * math.sqrt(max(k, 0.0))
+
+
+CAP_TILT = 0.42      # how far a baseball cap is tipped back (radians)
+CAP_BROW_TOP = 0.425  # under a cap, eyebrows rise no higher than this, just below the brim
 ACTIONS = PLAN.get("actions", [])  # {"who", "name", "start"}, in order of start
 
 
@@ -635,6 +647,10 @@ def gesture_pose(name, t):
         p = dict(headX=0.38, headY=0.24 * math.sin(t * 6.5), torsoX=0.07, rShx=0.08, lShx=0.08, away=1, eyesDown=1)
     elif name == "bow":  # bend forward at the waist, head down, then back up
         p = dict(torsoX=0.45, headX=0.25, rShx=0.2, lShx=0.2)
+    elif name == "laugh":  # head back and bobbing, shoulders shaking, mouth open, eyes squeezed
+        b = math.sin(t * 15)
+        p = dict(headX=-0.2 + 0.07 * b, torsoX=-0.05 + 0.03 * b, lift=0.02 * (1 + b), rShz=0.2, lShz=0.2,
+                 rEl=-0.7, lEl=-0.7, browUp=1, mouthOpen=0.6 + 0.3 * b, squint=1)
     p["weight"] = 1.0  # how far in the gesture is (0 to 1), once eased in and out below
     return {k: v * env for k, v in p.items()}
 
@@ -785,7 +801,7 @@ def pose_at(t):
         y_now, y_prev = yaw_to(look_target(cur_idx)), yaw_to(look_target(cur_idx - 1))
         turn = smooth((t - cur["start"]) / 0.45) if cur else 1
         head_y = lerp(y_prev, y_now, turn)
-        head_x = head_z = torso_x = lift = brow_up = thumb = away = eyes_down = 0.0
+        head_x = head_z = torso_x = lift = brow_up = thumb = away = eyes_down = mouth_open = squint = 0.0
         torso_y = head_y * 0.25
 
         open_, wide = 0.0, 0.5
@@ -826,6 +842,11 @@ def pose_at(t):
             elif k == "thumb": thumb += v
             elif k == "away": away += v
             elif k == "eyesDown": eyes_down += v
+            elif k == "mouthOpen": mouth_open += v
+            elif k == "squint": squint += v
+        if mouth_open > open_:  # a laugh opens the mouth, speaking or not
+            open_ = mouth_open
+            ch.mouth.scale = (0.85 + (wide - 0.5) * 0.45 - open_ * 0.15, 0.12 + open_ * 0.95, 0.35)
         look_y = lerp(y_prev, y_now, turn)  # turn from whoever they're looking at, toward the front
         head_y -= look_y * away
         torso_y -= look_y * 0.25 * away
@@ -841,7 +862,7 @@ def pose_at(t):
         period = 3.3 + ch.index * 0.9
         blink = 0.1 if (t + ph * 1.3) % period < 0.13 else 1
         ed = clamp(lerp(y_prev, y_now, turn) * 2.2, -1, 1) * (1 - away)
-        for e in ch.eyes: e.scale = (1, blink, 1)
+        for e in ch.eyes: e.scale = (1, blink * (1 - 0.55 * squint), 1)
         for p in ch.pupils: p.location = (ed * 0.022, -eyes_down * 0.024, 0.042 - abs(ed) * 0.006 - eyes_down * 0.008)
         ts = max(0.001, clamp(thumb * 1.6, 0, 1))
         ch.thumb.scale = (ts, ts, ts)
@@ -852,7 +873,11 @@ def pose_at(t):
             ch.thumb.rotation_euler = v3(0, 1, 0).rotation_difference(up).to_euler("ZYX")
         for i, b in enumerate(ch.brows):
             b.location.y = 0.395 + brow_up * 0.03 + (open_ * 0.012 if speaking else 0)
-            b.rotation_euler = (0, 0, (-1 if i else 1) * brow_up * 0.15)
+            if ch.c.get("hat") == "cap": b.location.y = min(b.location.y, CAP_BROW_TOP)
+            b.location.z = forehead_z(b.location.x, b.location.y) + 0.012
+            x, y = b.location.x, b.location.y  # turned to follow the forehead's curve toward the temple
+            curve = -math.atan2(forehead_z(x + 0.01, y) - forehead_z(x - 0.01, y), 0.02)
+            b.rotation_euler = (0, curve, (-1 if i else 1) * brow_up * 0.15)
 
     s = shots[0]
     for sh in shots:
@@ -875,7 +900,7 @@ r.fps = FPS
 r.image_settings.file_format = "JPEG"
 r.image_settings.quality = 92
 scene.eevee.taa_render_samples = int(OPT.get("samples", 8 if DRAFT else 16))
-scene.eevee.use_shadows = True
+scene.eevee.use_shadows = not TOON  # toon: shading tones only, no cast shadows
 scene.eevee.use_raytracing = OPT.get("rt", "0") == "1"
 scene.view_settings.view_transform = OPT.get("view", "Standard" if TOON else "Khronos PBR Neutral").replace("_", " ")
 

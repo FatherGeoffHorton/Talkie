@@ -70,8 +70,10 @@ If you don't have git:
 |---|---|
 | Python 3.9 or newer, with numpy | Runs Talkies and measures the voices for lip sync |
 | ffmpeg | Converts audio and builds the MP4 |
-| Blender (tested with 5.3) | Draws the frames. A web browser (Chrome, Edge, Opera or Firefox) can be used instead (`--browser`). |
+| Blender (optional; tested with 5.3) | Draws the frames with the richest look. Without it, Talkies draws them with a web browser you already have (Chrome, Edge, Opera or Firefox). |
 | Voices | Built into macOS and Windows. On Linux, install espeak-ng or Piper. |
+
+**Do you need Blender?** No. Blender gives soft shadows, lamp light and blurred backgrounds in close-ups, but it's a large download, needs a decent graphics card, and takes minutes per movie. A web browser draws the same characters, gestures and camera shots in seconds, with simpler, flatter shading that suits the cartoon look. To use only a browser, skip the Blender step below. Talkies uses the browser whenever it can't find Blender, or when you add `--browser`. See [Renderers](#renderers) for a side-by-side comparison.
 
 In the commands below, `cd` into the Talkies folder first.
 
@@ -83,7 +85,7 @@ In the commands below, `cd` into the Talkies folder first.
    brew install python ffmpeg numpy
    ```
    Use Homebrew's Python (`/opt/homebrew/bin/python3` on Apple Silicon, `/usr/local/bin/python3` on Intel). The `python3` that comes with macOS may ask you to install or agree to Xcode first. If plain `python3` gives you trouble, type the full path instead.
-3. **Blender:** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications. (You can put it somewhere else, but then you're responsible for telling talkies where to find it. See [Settings](#settings-environment-variables)).
+3. **Blender (optional):** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications. (You can put it somewhere else, but then you're responsible for telling talkies where to find it. See [Settings](#settings-environment-variables)).
 4. **Voices:** already installed. For better ones, see [Voices](#voices).
 
 #### Windows
@@ -101,7 +103,7 @@ In the commands below, `cd` into the Talkies folder first.
    winget install Gyan.FFmpeg
    ```
    Close and reopen the terminal afterwards so it can find `ffmpeg`.
-4. **Blender:** install from https://www.blender.org/download/, or:
+4. **Blender (optional):** install from https://www.blender.org/download/, or:
    ```powershell
    winget install BlenderFoundation.Blender
    ```
@@ -124,7 +126,7 @@ For Debian and Ubuntu; other distributions have the same packages under similar 
    ```bash
    sudo apt install python3 python3-numpy ffmpeg espeak-ng
    ```
-2. **Blender:** the version in apt is often old. Use one of these instead:
+2. **Blender (optional):** the version in apt is often old. Use one of these instead:
    ```bash
    sudo snap install blender --classic
    ```
@@ -147,7 +149,7 @@ Blender's renderer needs a graphics card with working drivers. On a server with 
    ```bash
    python3 talkies.py examples/the_spec.txt --draft --open
    ```
-   It should print "Making voices", "Drawing with Blender", a progress bar, then "Done" and the movie's location, and start playing.
+   It should print "Making voices", "Drawing with Blender" (or with Chrome, or whichever browser it found, if you skipped Blender), a progress bar, then "Done" and the movie's location, and start playing.
 3. For the full-quality version, run it again without `--draft`.
 
 ### Troubleshooting
@@ -193,6 +195,10 @@ python3 talkies.py hello.txt --open
 ```
 
 On Windows, type `py` instead of `python3`.
+
+## Quick tips:
+
+Develop your scripts using --browser at low resolution because that renders **much** faster. If you want higher-res output, do that once you're happy with the script in general.
 
 ---
 
@@ -266,7 +272,7 @@ Spaces, `_` and `-` are ignored, so `Setting = Computer Lab` works.
 | Style | Look |
 |---|---|
 | `normal` (also `3d`) | Smooth 3D shading, soft shadows, and in Blender a blurred background in close-ups |
-| `toon` (also `cartoon`, `cel`, `cel shaded`) | Like a hand-drawn cartoon: each surface is one flat color with a single hard-edged shadow tone, solid things get black ink outlines, and nothing is blurred |
+| `toon` (also `cartoon`, `cel`, `cel shaded`) | Like a hand-drawn cartoon: each surface is one flat color, with no shading or shadows, solid things get black ink outlines, and nothing is blurred |
 
 The `--style` command-line option overrides the script's Style, so you can render the same script both ways without editing it. The toon style works with every setting, gesture and camera shot, in both Blender and the browser (`--browser`). In Blender it renders about twice as fast as `normal`, because there's no lens blur and the shading is simpler. Outlines are a fixed thickness in the scene, so they look bolder in close-ups than in wide shots.
 
@@ -368,6 +374,7 @@ Write the gesture name in square brackets inside a dialogue line, at the point w
 | `thumbsup` | Right forearm forward with the thumb up, a little pump, a nod and raised eyebrows | 1.8 s |
 | `bow` | Bends forward at the waist with the head down, then straightens up | 1.8 s |
 | `sad` | Turns from whoever they were facing, looks down and slowly shakes the head, shoulders slumped | 2.4 s |
+| `laugh` | Head thrown back and bobbing, shoulders shaking, mouth open, eyes squeezed and eyebrows raised. The mouth opens even when the character isn't speaking. | 2.0 s |
 
 `[bow]` the gesture and `Hat = bow` the hair bow are unrelated; which one you mean is clear from where it's written.
 
@@ -477,7 +484,7 @@ You don't need to direct these; they happen automatically:
 - **Looking:** whoever is listening turns their head and eyes toward the speaker. The speaker looks at whoever spoke to them last, unless the line is shot `OVER` someone else's shoulder: then the speaker looks at that person. So `Packy: [OVER Barry] We won.` has Packy look at Barry, whoever spoke last. Heads turn smoothly at the start of each line.
 - **Talking hands:** while speaking, the right forearm moves in time with the words.
 - **Idle motion:** everyone breathes, sways slightly and blinks every few seconds, each on their own rhythm.
-- **Eyebrows** lift slightly on loud syllables, and more during `shrug`, `armsup` and `thumbsup`.
+- **Eyebrows** lift slightly on loud syllables, and more during `shrug`, `armsup`, `thumbsup` and `laugh`. Under a cap, they stop just below the brim.
 
 ### Error messages
 
@@ -492,7 +499,7 @@ Script problem: Line 11: Sex should be M or F, not 'X'
 Script problem: Line 12: Hat should be one of none, cap, top, bow, beanie; not 'Y'
 Script problem: Line 13: [CHARACTER] has no setting 'Eyes'. Settings: Hair, Hat, Name, Outfit, OutfitColor, Sex, Skin, Speed, Voice
 Script problem: Line 25: Bo has no [CHARACTER] section.
-Script problem: Line 27: '[dance]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: armsup, bow, facepalm, nod, point, sad, shake, shrug, think, thumbsup, wave
+Script problem: Line 27: '[dance]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: armsup, bow, facepalm, laugh, nod, point, sad, shake, shrug, think, thumbsup, wave
 Script problem: Line 30: a gesture goes inside a character's line, e.g.  Pam: [wave] Hello.
 Script problem: Line 31: PAUSE needs a number of seconds
 ```
@@ -626,11 +633,11 @@ $env:TALKIES_BLENDER = "C:\Program Files\Blender Foundation\Blender 5.3\blender.
 
 ## Renderers
 
-| | Blender (default) | Browser (`--browser`) |
+| | Blender (if installed) | Browser (`--browser`, or when Blender isn't installed) |
 |---|---|---|
 | Speed | About 1 second per frame at full quality (a 20-second movie takes about 8 minutes on an Apple Silicon Mac); `--draft` is about 4 times faster | Many frames per second (seconds per movie) |
 | Look (`normal` style) | Soft shadows, light from the floor lamp, background blur in close-ups | Simpler lighting, no background blur |
-| Look (`toon` style) | Flat colors, hard shadows, ink outlines | Nearly the same as Blender |
+| Look (`toon` style) | Flat colors, ink outlines, no shading or shadows | The same as Blender |
 | Needs | Blender | Chrome, Edge, Firefox, or another browser built on Chrome, such as Opera |
 
 Both draw the same set, characters, gestures and camera shots. The Blender version is in `blender_render.py`; the browser version is in `web/movie.js`. All the browsers draw the same picture.

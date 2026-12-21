@@ -18,18 +18,14 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, W / H, 0.05, 200);
 
 // ------------------------------------------------------------------ helpers
-// ---- cartoon ("toon") style: flat colors, one hard shadow tone, ink outlines
+// ---- cartoon ("toon") style: flat colors, no shading or shadows, ink outlines
 let TOON = false;
 const INK_COLOR = 0x15151a, INK_WIDTH = 0.014;
-let gradient = null;
-function toonGradient() {  // two tones: shadow and lit
-  if (!gradient) {
-    gradient = new THREE.DataTexture(new Uint8Array([150, 255]), 2, 1, THREE.RedFormat);
-    gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
-    gradient.needsUpdate = true;
-  }
-  return gradient;
-}
+// How far forward the head's surface is at (x, y): the head is a sphere of radius 0.27 at
+// (0, 0.24, 0), scaled (1, 1.08, 0.95). Eyebrows sit on it instead of floating in front.
+const foreheadZ = (x, y) => 0.27 * 0.95 * Math.sqrt(Math.max(1 - (x / 0.27) ** 2 - ((y - 0.24) / (0.27 * 1.08)) ** 2, 0));
+const CAP_TILT = 0.42;      // how far a baseball cap is tipped back (radians)
+const CAP_BROW_TOP = 0.425; // under a cap, eyebrows rise no higher than this, just below the brim
 const inkMats = {};
 function inkMat(width) {  // black shell pushed out along the normals; only its inside shows
   if (!inkMats[width]) {
@@ -44,8 +40,7 @@ function inkMat(width) {  // black shell pushed out along the normals; only its 
   return inkMats[width];
 }
 const mat = (color, opts = {}) => TOON
-  ? new THREE.MeshToonMaterial({ color, gradientMap: toonGradient(), emissive: opts.emissive || 0x000000,
-      emissiveIntensity: opts.emissiveIntensity ?? 1, side: opts.side ?? THREE.FrontSide })
+  ? new THREE.MeshBasicMaterial({ color, side: opts.side ?? THREE.FrontSide })  // its exact color, unlit
   : new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0, ...opts });
 function mesh(geo, material, { pos, rot, scale, shadow = true, outline } = {}) {
   const m = new THREE.Mesh(geo, material);
@@ -347,8 +342,9 @@ function makeCharacter(c, x) {
   }
   if (c.hat === 'cap') {
     const capM = mat(c.cap_color || shade(c.color, 0.7).getStyle());  // else a shade of the outfit
-    head.add(mesh(new THREE.SphereGeometry(0.29, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), capM, { pos: [0, 0.33, 0] }));
-    head.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 24, 1, false, -Math.PI / 2, Math.PI), capM, { pos: [0, 0.34, 0.2], scale: [1, 1, 1.1] }));
+    const cap = grp(head, [0, 0.33, 0], [-CAP_TILT, 0, 0]);  // tipped back, so the brim clears the eyebrows
+    cap.add(mesh(new THREE.SphereGeometry(0.29, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), capM));
+    cap.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 24, 1, false, -Math.PI / 2, Math.PI), capM, { pos: [0, 0.01, 0.2], scale: [1, 1, 1.1] }));
   } else if (c.hat === 'top') {
     const hm = mat('#1d1d22');
     head.add(mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 24), hm, { pos: [0, 0.48, 0] }));
@@ -395,6 +391,11 @@ function gesturePose(name, t) {
       p.headX = 0.06 + 0.06 * Math.sin(t * 8); p.browUp = 1; break;
     case 'bow':  // bend forward at the waist, head down, then back up
       p.torsoX = 0.45; p.headX = 0.25; p.rShx = 0.2; p.lShx = 0.2; break;
+    case 'laugh': {  // head back and bobbing, shoulders shaking, mouth open, eyes squeezed
+      const b = Math.sin(t * 15);
+      p.headX = -0.2 + 0.07 * b; p.torsoX = -0.05 + 0.03 * b; p.lift = 0.02 * (1 + b); p.rShz = 0.2; p.lShz = 0.2;
+      p.rEl = -0.7; p.lEl = -0.7; p.browUp = 1; p.mouthOpen = 0.6 + 0.3 * b; p.squint = 1; break;
+    }
     case 'sad':  // head hangs low and shakes slowly, shoulders slump forward
       p.headX = 0.38; p.headY = 0.24 * Math.sin(t * 6.5); p.torsoX = 0.07; p.rShx = 0.08; p.lShx = 0.08; p.away = 1; p.eyesDown = 1; break;
   }
@@ -418,7 +419,8 @@ function prepare(data) {
   camera.aspect = W / H; camera.updateProjectionMatrix();
   canvas.style.aspectRatio = `${W} / ${H}`;  // the previewer shows the movie's own shape
   renderer.toneMapping = TOON ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.type = TOON ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = !TOON;  // toon: shading tones only, no cast shadows
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.needsUpdate = true;
   buildSet(data.set);
   const n = data.characters.length;
@@ -556,7 +558,7 @@ function renderAt(t) {
     const yNow = yawTo(lookTarget(curIdx)), yPrev = yawTo(lookTarget(curIdx - 1));
     const eyeDir = (t2) => clamp(t2 * 2.2, -1, 1);
     const turn = cur ? smooth((t - cur.start) / 0.45) : 1;
-    let headY = lerp(yPrev, yNow, turn), headX = 0, headZ = 0, torsoY = headY * 0.25, torsoX = 0, lift = 0, browUp = 0, thumb = 0, away = 0, eyesDown = 0;
+    let headY = lerp(yPrev, yNow, turn), headX = 0, headZ = 0, torsoY = headY * 0.25, torsoX = 0, lift = 0, browUp = 0, thumb = 0, away = 0, eyesDown = 0, mouthOpen = 0, squint = 0;
 
     // ---- mouth
     let open = 0, wide = 0.5;
@@ -601,6 +603,12 @@ function renderAt(t) {
       else if (k === 'thumb') thumb += gp[k];
       else if (k === 'away') away += gp[k];
       else if (k === 'eyesDown') eyesDown += gp[k];
+      else if (k === 'mouthOpen') mouthOpen += gp[k];
+      else if (k === 'squint') squint += gp[k];
+    }
+    if (mouthOpen > open) {  // a laugh opens the mouth, speaking or not
+      open = mouthOpen;
+      ch.mouth.scale.set(0.85 + (wide - 0.5) * 0.45 - open * 0.15, 0.12 + open * 0.95, 0.35);
     }
     const lookY = lerp(yPrev, yNow, turn);  // turn from whoever they're looking at, toward the front
     headY -= lookY * away;
@@ -619,7 +627,7 @@ function renderAt(t) {
     const period = 3.3 + ch.index * 0.9;
     const bt = (t + ph * 1.3) % period;
     const blink = bt < 0.13 ? 0.1 : 1;
-    ch.eyes.forEach(e => (e.scale.y = blink));
+    ch.eyes.forEach(e => (e.scale.y = blink * (1 - 0.55 * squint)));
     const ed = eyeDir(lerp(yPrev, yNow, turn)) * (1 - away);
     ch.pupils.forEach(p => { p.position.x = ed * 0.022; p.position.y = -eyesDown * 0.024; p.position.z = 0.042 - Math.abs(ed) * 0.006 - eyesDown * 0.008; });
     const ts = clamp(thumb * 1.6, 0, 1);
@@ -632,6 +640,10 @@ function renderAt(t) {
     }
     ch.brows.forEach((b, i) => {
       b.position.y = 0.395 + browUp * 0.03 + (speaking ? open * 0.012 : 0);
+      if (ch.c.hat === 'cap') b.position.y = Math.min(b.position.y, CAP_BROW_TOP);
+      b.position.z = foreheadZ(b.position.x, b.position.y) + 0.012;
+      const { x, y } = b.position;  // turned to follow the forehead's curve toward the temple
+      b.rotation.y = -Math.atan2(foreheadZ(x + 0.01, y) - foreheadZ(x - 0.01, y), 0.02);
       b.rotation.z = (i ? -1 : 1) * browUp * 0.15;
     });
   }
