@@ -770,6 +770,7 @@ def pose_at(t):
             if idx < 0 or idx >= len(lines): return None
             L = lines[idx]
             if L["who"] != name: return L["who"]
+            if L.get("to") in cast: return L["to"]  # an OVER shot shows who they're talking to
             for j in range(idx - 1, -1, -1):
                 if lines[j]["who"] != name: return lines[j]["who"]
             for j in range(idx + 1, len(lines)):

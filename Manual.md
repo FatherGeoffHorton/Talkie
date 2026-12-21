@@ -474,7 +474,7 @@ To slow a conversation down, use `[PAUSE]`, a lower `Speed`, or commas and perio
 You don't need to direct these; they happen automatically:
 
 - **Mouths** open and close with the loudness of the voice, and widen or narrow with the brightness of the sound ("ee" versus "oh").
-- **Looking:** whoever is listening turns their head and eyes toward the speaker. The speaker looks at whoever spoke to them last. Heads turn smoothly at the start of each line.
+- **Looking:** whoever is listening turns their head and eyes toward the speaker. The speaker looks at whoever spoke to them last, unless the line is shot `OVER` someone else's shoulder: then the speaker looks at that person. So `Packy: [OVER Barry] We won.` has Packy look at Barry, whoever spoke last. Heads turn smoothly at the start of each line.
 - **Talking hands:** while speaking, the right forearm moves in time with the words.
 - **Idle motion:** everyone breathes, sways slightly and blinks every few seconds, each on their own rhythm.
 - **Eyebrows** lift slightly on loud syllables, and more during `shrug`, `armsup` and `thumbsup`.

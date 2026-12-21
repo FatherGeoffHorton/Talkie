@@ -543,6 +543,7 @@ function renderAt(t) {
       const L = lines[idx];
       if (!L) return null;
       if (L.who !== name) return L.who;
+      if (L.to && cast[L.to]) return L.to; // an OVER shot shows who they're talking to
       for (let j = idx - 1; j >= 0; j--) if (lines[j].who !== name) return lines[j].who;
       for (let j = idx + 1; j < lines.length; j++) if (lines[j].who !== name) return lines[j].who;
       return null;

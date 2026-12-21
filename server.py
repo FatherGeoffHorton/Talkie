@@ -537,6 +537,19 @@ def marker_time(samples, text, pos):
     return round(min(best_t, dur), 3)
 
 
+def mark_addressees(timeline):
+    """A line shot OVER someone else's shoulder is spoken to them: give it "to", so the speaker
+    looks at them. The OVER shot can already be running when the line starts, or begin in it."""
+    cams = [e for e in timeline if e["type"] == "camera"]
+    for L in (e for e in timeline if e["type"] == "line"):
+        running = [c for c in cams if c["start"] <= L["start"]][-1:]
+        within = [c for c in cams if L["start"] < c["start"] < L["end"]]
+        for c in reversed(running + within):  # the latest OVER in the line wins
+            if c["shot"] == "OVER" and c["target"] and c["target"] != L["who"]:
+                L["to"] = c["target"]
+                break
+
+
 def build(script_text, style=None, resolution=None):
     """Make voices and timing for a script. `style` (normal|toon) and `resolution` (width, height)
     override the script's own."""
@@ -584,6 +597,7 @@ def build(script_text, style=None, resolution=None):
             pieces.append(np.zeros(int(GAP * RATE), np.float32))
             t += dur + GAP
     pieces.append(np.zeros(int(TAIL * RATE), np.float32))
+    mark_addressees(timeline)
     full = np.concatenate(pieces)
     with wave.open(os.path.join(jd, "full.wav"), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
