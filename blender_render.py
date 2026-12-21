@@ -625,7 +625,9 @@ def gesture_pose(name, t):
     elif name == "shake": p = dict(headY=0.38 * math.sin(t * 11))
     elif name == "facepalm": p = dict(rShx=-1.75, rShz=-0.45, rEl=-2.15, headX=0.32, torsoX=0.08)
     elif name == "armsup": p = dict(rShz=2.7, lShz=2.7, rEl=-0.2, lEl=-0.2, headX=-0.2, lift=0.03, browUp=1)
-    elif name == "think": p = dict(rShx=-0.95, rShz=-0.5, rEl=-2.3, headZ=-0.15, headX=-0.08, lShx=-0.4, lEl=-1.4, lShz=-0.3)
+    elif name == "think":  # right hand under the chin, left forearm folded across the waist
+        p = dict(rShx=-1.13, rShz=-0.6, rEl=-1.19, rElz=-0.58, lShx=-0.73, lShz=-0.14, lEl=-0.16, lElz=-1.13,
+                 headZ=-0.15, headX=-0.08)
     elif name == "thumbsup":  # forearm forward, thumb up, a little pump and a nod
         p = dict(rShx=-0.7 - 0.06 * math.sin(t * 8), rShz=0.15, rEl=-0.72, thumb=1.0,
                  headX=0.06 + 0.06 * math.sin(t * 8), browUp=1)
@@ -633,6 +635,7 @@ def gesture_pose(name, t):
         p = dict(headX=0.38, headY=0.24 * math.sin(t * 6.5), torsoX=0.07, rShx=0.08, lShx=0.08, away=1, eyesDown=1)
     elif name == "bow":  # bend forward at the waist, head down, then back up
         p = dict(torsoX=0.45, headX=0.25, rShx=0.2, lShx=0.2)
+    p["weight"] = 1.0  # how far in the gesture is (0 to 1), once eased in and out below
     return {k: v * env for k, v in p.items()}
 
 
@@ -794,16 +797,17 @@ def pose_at(t):
             head_z += math.sin(t * 3 + ph) * 0.03
 
         pose = dict(rShx=0.0, rShz=0.0, rEl=-0.15, rElz=0.0, lShx=0.0, lShz=0.0, lEl=-0.15, lElz=0.0)
-        if speaking:
-            beat = sample(cur["mouth"], (t - cur["start"]) * FPS - 3)
-            pose["rEl"] -= 0.5 + beat * 0.35
-            pose["rShx"] -= 0.15 + beat * 0.1
-            pose["lEl"] -= 0.3 + math.sin(t * 2 + ph) * 0.1
         gest = None  # the latest gesture this character has started; each one replaces the one before
         for a in ACTIONS:
             if a["start"] > t: break
             if a["who"] == name: gest = (a["name"], a["start"])
         gp = gesture_pose(gest[0], t - gest[1]) if gest else None
+        if speaking:  # hands move with the words, but give way to a gesture so the two don't add up
+            calm = 1 - (gp or {}).get("weight", 0)
+            beat = sample(cur["mouth"], (t - cur["start"]) * FPS - 3)
+            pose["rEl"] -= (0.5 + beat * 0.35) * calm
+            pose["rShx"] -= (0.15 + beat * 0.1) * calm
+            pose["lEl"] -= (0.3 + math.sin(t * 2 + ph) * 0.1) * calm
         for k, v in (gp or {}).items():
             if k in pose: pose[k] += v
             elif k == "headX": head_x += v

@@ -387,7 +387,9 @@ function gesturePose(name, t) {
     case 'shake': p.headY = 0.38 * Math.sin(t * 11); break;
     case 'facepalm': p.rShx = -1.75; p.rShz = -0.45; p.rEl = -2.15; p.headX = 0.32; p.torsoX = 0.08; break;
     case 'armsup': p.rShz = 2.7; p.lShz = 2.7; p.rEl = -0.2; p.lEl = -0.2; p.headX = -0.2; p.lift = 0.03; p.browUp = 1; break;
-    case 'think': p.rShx = -0.95; p.rShz = -0.5; p.rEl = -2.3; p.headZ = -0.15; p.headX = -0.08; p.lShx = -0.4; p.lEl = -1.4; p.lShz = -0.3; break;
+    case 'think':  // right hand under the chin, left forearm folded across the waist
+      p.rShx = -1.13; p.rShz = -0.6; p.rEl = -1.19; p.rElz = -0.58; p.lShx = -0.73; p.lShz = -0.14; p.lEl = -0.16; p.lElz = -1.13;
+      p.headZ = -0.15; p.headX = -0.08; break;
     case 'thumbsup':  // forearm forward, thumb up, a little pump and a nod
       p.rShx = -0.7 - 0.06 * Math.sin(t * 8); p.rShz = 0.15; p.rEl = -0.72; p.thumb = 1;
       p.headX = 0.06 + 0.06 * Math.sin(t * 8); p.browUp = 1; break;
@@ -396,6 +398,7 @@ function gesturePose(name, t) {
     case 'sad':  // head hangs low and shakes slowly, shoulders slump forward
       p.headX = 0.38; p.headY = 0.24 * Math.sin(t * 6.5); p.torsoX = 0.07; p.rShx = 0.08; p.lShx = 0.08; p.away = 1; p.eyesDown = 1; break;
   }
+  p.weight = 1;  // how far in the gesture is (0 to 1), once eased in and out below
   for (const k in p) p[k] *= env;
   return p;
 }
@@ -568,11 +571,6 @@ function renderAt(t) {
 
     // arms at rest, with small talking beats
     const pose = { rShx: 0, rShz: 0, rEl: -0.15, rElz: 0, lShx: 0, lShz: 0, lEl: -0.15, lElz: 0 };
-    if (speaking) {
-      const beat = sample(cur.mouth, (t - cur.start) * fps - 3);
-      pose.rEl -= 0.5 + beat * 0.35; pose.rShx -= 0.15 + beat * 0.1;
-      pose.lEl -= 0.3 + Math.sin(t * 2 + ph) * 0.1;
-    }
     // ---- the latest gesture this character has started; each one replaces the one before
     let gest = null;
     for (const a of movie.actions || []) {
@@ -580,6 +578,12 @@ function renderAt(t) {
       if (a.who === name) gest = a;
     }
     const gp = gest ? gesturePose(gest.name, t - gest.start) : null;
+    if (speaking) {  // hands move with the words, but give way to a gesture so the two don't add up
+      const calm = 1 - ((gp && gp.weight) || 0);
+      const beat = sample(cur.mouth, (t - cur.start) * fps - 3);
+      pose.rEl -= (0.5 + beat * 0.35) * calm; pose.rShx -= (0.15 + beat * 0.1) * calm;
+      pose.lEl -= (0.3 + Math.sin(t * 2 + ph) * 0.1) * calm;
+    }
     for (const k in gp || {}) {
       if (k in pose) pose[k] += gp[k];
       else if (k === 'headX') headX += gp[k];
