@@ -83,7 +83,7 @@ In the commands below, `cd` into the Talkies folder first.
    brew install python ffmpeg numpy
    ```
    Use Homebrew's Python (`/opt/homebrew/bin/python3` on Apple Silicon, `/usr/local/bin/python3` on Intel). The `python3` that comes with macOS may ask you to install or agree to Xcode first. If plain `python3` gives you trouble, type the full path instead.
-3. **Blender:** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications.
+3. **Blender:** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications. (You can put it somewhere else, but then you're responsible for telling talkies where to find it. See [Settings](#settings-environment-variables)).
 4. **Voices:** already installed. For better ones, see [Voices](#voices).
 
 #### Windows
@@ -105,7 +105,7 @@ In the commands below, `cd` into the Talkies folder first.
    ```powershell
    winget install BlenderFoundation.Blender
    ```
-   Talkies finds it in `C:\Program Files\Blender Foundation\`. If you put it somewhere else, set `TALKIES_BLENDER` (see [Settings](#settings-environment-variables)).
+   Talkies looks for it in `C:\Program Files\Blender Foundation\`. If you put it somewhere else, set `TALKIES_BLENDER` (see [Settings](#settings-environment-variables)).
 5. **Voices:** Windows includes David and Zira (US English). More can be added under Settings → Time & language → Speech → Manage voices.
 
 Run Talkies with `py` instead of `python3`:
@@ -298,7 +298,7 @@ Speed = 155
 | `OutfitColor` | A color name (below) or a hex code | Blue, red, green, purple, orange, teal in turn | Shirt and sleeves, or the robe |
 | `CapColor` | A color name or a hex code | A darker shade of the outfit color | The baseball cap, with `Hat = cap`. `Cap_Color` also works. |
 | `BowColor` | A color name or a hex code | The outfit color | The hair bow, with `Hat = bow`. `Bow_Color` also works. |
-| `Voice` | A voice name, or the path to a Piper `.onnx` voice file | A default voice; see [Voices](#voices) | Who speaks the lines |
+| `Voice` | A voice name, or the path to a Piper `.onnx` voice file, or several of these separated by commas | A default voice; see [Voices](#voices) | Who speaks the lines. With several, the first one this computer has is used; see [Voices](#voices). |
 | `Speed` | Words per minute, 60 to 400 | `165` | How fast the character talks |
 
 **Color names** for `OutfitColor`, `CapColor` and `BowColor`: red, orange, yellow, green, blue, purple, pink, brown, black, white, gray (or grey), navy, teal, maroon, gold, tan, beige, olive, cyan, violet, crimson, lavender, silver.
@@ -525,6 +525,18 @@ note: Voice "Microsoft Zira Desktop" isn't on this computer; using "Samantha (En
 ```
 
 Substitutes avoid voices other characters already use, as long as enough voices are installed.
+
+**Alternate voices.** To choose the substitute yourself, list more than one voice, separated by commas. Talkies uses the first one this computer has, matching each as described above:
+
+```
+Voice = Daniel, David, en-gb+m4
+```
+
+This uses Daniel on a Mac, David on Windows and the espeak voice `en-gb+m4` on Linux. A Piper `.onnx` file can be one of the choices. If none of them is found, Talkies uses a default voice and says so:
+
+```
+note: None of the voices "Daniel, David, en-gb+m4" is on this computer; using "Samantha (English (US))" instead.
+```
 
 **Better voices.**
 - macOS: download free Enhanced or Premium voices under System Settings → Accessibility → Spoken Content → System Voice → Manage Voices. Then use them by name, e.g. `Voice = Ava (Premium)`.

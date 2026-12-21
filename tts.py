@@ -232,23 +232,27 @@ class Voices:
         first = re.split(r"[\s(\-.]", low)[0]
         return "m" if first in MALE else "f" if first in FEMALE else ""
 
+    def first_found(self, req):
+        """The first voice in a comma-separated list ("Daniel, David, en-gb+m4") that this
+        computer has: an installed voice, or a Piper model file that exists. None if none is."""
+        for alt in [a.strip() for a in (req or "").split(",") if a.strip()]:
+            if alt.lower().endswith(".onnx"):
+                if os.path.exists(alt):
+                    return alt
+            elif self.find(alt):
+                return self.find(alt)
+        return None
+
     def assign(self, requests, sexes=None):
         """Pick a voice for each character; `requests` is the voice each asked for (or None),
         `sexes` the sex of each character ('m', 'f' or '').
 
-        Voices this computer has are used as asked. The rest get default voices of the
-        right sex where known, avoiding ones another character already uses where possible.
+        A request may list alternatives separated by commas; the first this computer has is
+        used. The rest get default voices of the right sex where known, avoiding ones another
+        character already uses where possible.
         """
         sexes = sexes or [""] * len(requests)
-        chosen = [None] * len(requests)
-        for i, req in enumerate(requests):
-            if req and req.lower().endswith(".onnx"):
-                if os.path.exists(req):
-                    chosen[i] = req
-                else:
-                    self.warnings.append(f"Piper model not found: {req}")
-            elif req and self.find(req):
-                chosen[i] = self.find(req)
+        chosen = [self.first_found(req) for req in requests]
         pool = self.defaults
         if not pool and Piper().exe():
             pool = sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "voices", "*.onnx")))
@@ -263,8 +267,12 @@ class Voices:
                        [v for v in pool if self.sex_of(v) == sexes[i]]
                 free = same or free
             chosen[i] = free[0]
-            if req and not req.lower().endswith(".onnx"):
-                self.warnings.append(f'Voice "{req}" isn\'t on this computer; using "{chosen[i]}" instead.')
+            if req and req.strip(", "):
+                if "," in req.strip(", "):
+                    self.warnings.append(f'None of the voices "{req.strip(", ")}" is on this computer; '
+                                         f'using "{chosen[i]}" instead.')
+                else:
+                    self.warnings.append(f'Voice "{req.strip(", ")}" isn\'t on this computer; using "{chosen[i]}" instead.')
         return chosen
 
     def speak(self, text, voice, wpm, out_wav, rate=48000):
