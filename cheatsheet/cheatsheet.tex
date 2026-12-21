@@ -1,0 +1,297 @@
+% Copyright (c) 2026 Geoffrey Horton
+% SPDX-License-Identifier: MIT
+% Talkies cheat sheet: two landscape US Letter pages, for printing front and back.
+% Build with:  xelatex cheatsheet.tex   (needs the Avenir Next and Menlo fonts, as on a Mac)
+\documentclass[9pt]{extarticle}
+\usepackage[letterpaper,landscape,margin=0.4in,top=0.35in,bottom=0.35in]{geometry}
+\usepackage{fontspec}
+\setmainfont{Avenir Next}[UprightFont=* Regular, BoldFont=* Demi Bold, ItalicFont=* Italic]
+\setmonofont{Menlo}[Scale=0.86]
+\usepackage{xcolor}
+\usepackage{multicol}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyvrb}
+\usepackage{titlesec}
+\usepackage[most]{tcolorbox}
+\usepackage[document]{ragged2e}  % ragged-right text: no stretched word gaps in narrow columns
+
+\definecolor{accent}{HTML}{2C5F9E}
+\definecolor{codebg}{HTML}{EEF2F7}
+\definecolor{rule}{HTML}{C9D3E0}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+\setlength{\columnsep}{0.28in}
+\setlength{\columnseprule}{0.4pt}
+\renewcommand{\columnseprulecolor}{\color{rule}}
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\setlist{nosep,leftmargin=1em,itemsep=1.5pt}
+
+\titleformat{\section}{\color{accent}\large\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{8pt}{2pt}
+\titleformat{\subsection}{\color{accent}\bfseries}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{5pt}{1pt}
+
+\newcommand{\cd}[1]{\texttt{#1}}
+\newcommand{\note}[1]{{\color{black!62}#1}}
+\newtcolorbox{code}{colback=codebg,colframe=codebg,boxrule=0pt,arc=1.5pt,
+  left=4pt,right=4pt,top=3pt,bottom=3pt,boxsep=0pt,before skip=3pt,after skip=4pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\header}[1]{%
+  {\color{accent}\fontsize{20}{22}\selectfont\bfseries Talkies}\hfill
+  {\large\color{black!62}#1}\par
+  \vspace{1pt}{\color{rule}\rule{\linewidth}{1pt}}\vspace{-8pt}}
+
+\begin{document}
+
+%======================================================================== front
+\header{Cheat sheet \textbullet\ writing a script}
+\begin{multicols*}{3}
+
+\section{A complete script}
+\begin{code}
+\begin{Verbatim}[fontsize=\small]
+[SETUP]
+Title = "The Spec"
+Setting = room
+Style = normal
+Resolution = 720p
+
+[CHARACTER]
+Name = Gary
+Sex = M
+Hat = cap
+
+[CHARACTER]
+Name = Pam
+Sex = F
+OutfitColor = red
+Voice = Samantha, Zira
+
+[SCRIPT]
+[WIDE]
+Gary: [wave] Morning, Pam.
+Gary: Did you read the spec?
+[CLOSEUP Pam]
+Pam: [nod] All forty pages.
+[OVER Pam]
+Gary: [point] And?
+[PAUSE 1]
+Pam: [facepalm] Page twelve.
+[bow ALL]
+\end{Verbatim}
+\end{code}
+
+\section{Rules}
+\begin{itemize}
+\item Three sections, in this order:
+  \cd{[SETUP]} exactly once, first, even if empty;
+  one \cd{[CHARACTER]} per character, 1 to 4;
+  then \cd{[SCRIPT]}.
+\item \textbf{Nothing is case-sensitive}: \cd{[closeup pam]}, \cd{SEX = f} and \cd{pam:} all work.
+\item Settings are written \cd{Setting = value}. Quotes are optional. An empty or missing setting gets the default.
+\item An unknown setting or value produces an error that names the line and lists what's allowed.
+\item Hex colors start with \cd{0x}: \cd{0x3b7dd8}, or \cd{0x38d} for \cd{0x3388dd}. A \cd{\#} always starts a comment.
+\end{itemize}
+
+\columnbreak
+
+\section{[SETUP]}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+Title & Any text. Also names the output file. Default \cd{Untitled}. \\
+Setting & The background (below). Default \cd{room}. \\
+Style & \cd{normal} (default) or \cd{toon} \\
+Resolution & Picture size (below). Default \cd{720p}. \\
+Blender & Path to the Blender program \\
+Browser & Path to the browser for \cd{-{}-browser} \\
+TTS & Speech engine: \cd{say}, \cd{sapi} or \cd{espeak} \\
+Piper & Path to the \cd{piper} program \\
+\end{tabularx}
+\note{The last four can also be written \cd{TALKIES\_BLENDER}, \cd{TALKIES\_BROWSER}, \cd{TALKIES\_TTS} and \cd{TALKIES\_PIPER}, and can be set as environment variables instead.}
+
+\subsection{Settings}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+room & Living room with a rug, window, plant and lamp \\
+park & Grass, trees, a bench and blue sky \\
+beach & Sand, sea, umbrella, towel and ball \\
+lab & Computer lab: desks, screens, whiteboard \\
+\end{tabularx}
+
+\subsection{Styles}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+normal & Smooth 3D shading and soft shadows \\
+toon & Flat colors, hard shadows, ink outlines \\
+\end{tabularx}
+
+\subsection{Resolution}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l l >{\ttfamily}l l@{}}
+240p & 426\,×\,240 & 1080p & 1920\,×\,1080 \\
+360p & 640\,×\,360 & 1440p & 2560\,×\,1440 \\
+480p & 854\,×\,480 & 4K & 3840\,×\,2160 \\
+540p & 960\,×\,540 & & \\
+720p & 1280\,×\,720 & & \\
+\end{tabularx}
+Or any \cd{WIDTHxHEIGHT}, such as \cd{640x480}. Bigger pictures take longer to render in Blender.
+
+\columnbreak
+
+\section{[CHARACTER]}
+Only \cd{Name} is required.\par
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+Name & One word: letters, digits, \cd{\_}, \cd{-} and \cd{'}. Must be unique. \\
+Sex & \cd{M} or \cd{F}: default voice, hair style and build \\
+Skin & \cd{light}, \cd{fair}, \cd{medium}, \cd{tan}, \cd{brown}, \cd{dark}, or hex \\
+Hair & \cd{brown}, \cd{black}, \cd{gray}, \cd{red}, \cd{blond}, \cd{auburn}, \cd{white}, \cd{none}, or hex \\
+Hat & \cd{none} (default), \cd{cap}, \cd{top}, \cd{bow}, \cd{beanie} \\
+Outfit & \cd{normal} (shirt and trousers) or \cd{robes} \\
+OutfitColor & A color name or hex \\
+CapColor & Default: a darker shade of the outfit color \\
+BowColor & Default: the outfit color \\
+Voice & A voice name, or a Piper \cd{.onnx} file \\
+Speed & Words per minute, 60 to 400. Default 165. \\
+\end{tabularx}
+
+\subsection{Color names}
+red, orange, yellow, green, blue, purple, pink, brown, black, white, gray, navy, teal, maroon, gold, tan, beige, olive, cyan, violet, crimson, lavender, silver
+
+\subsection{Voices}
+\begin{itemize}
+\item A name matches exactly, ignoring case, or as part of a voice's name: \cd{zira} finds ``Microsoft Zira Desktop''.
+\item \textbf{Alternates:} list several, separated by commas. The first one this computer has is used:
+  \cd{Voice = Daniel, David, en-gb+m4}
+\item A voice that isn't found is replaced by a default voice, with a note.
+\item \cd{python3 talkies.py -{}-voices} lists this computer's voices.
+\end{itemize}
+
+\subsection{Leaving things out}
+\begin{itemize}
+\item \textbf{No Voice:} the next unused default voice, of the right sex if \cd{Sex} is set.
+\item \textbf{No Sex:} short hair and male build, but the voice is just the next default, which may be female.
+\item Characters stand left to right in the order of their \cd{[CHARACTER]} sections.
+\end{itemize}
+
+\end{multicols*}
+
+\newpage
+%========================================================================= back
+\header{Cheat sheet \textbullet\ directing and running}
+\begin{multicols*}{3}
+
+\section{Dialogue}
+\begin{code}
+\begin{Verbatim}[fontsize=\small]
+Pam: Good morning, [CLOSEUP] all!
+Gary: [wave] Hi! (sighs) Bye.
+\end{Verbatim}
+\end{code}
+\begin{itemize}
+\item The name, a colon, then the words. Each line of dialogue is one line in the file.
+\item Everything after the colon is spoken, except \cd{[brackets]}, \cd{(parentheses)} and comments.
+\item A \cd{[gesture]} or \cd{[SHOT]} inside a line happens at that point in the speech, at the nearest pause. Commas help.
+\item \cd{(wave)} in parentheses is a gesture too. Anything else in parentheses is a silent stage direction.
+\item To say a \cd{\#}, write \cd{\textbackslash\#}.
+\end{itemize}
+
+\section{Other [SCRIPT] lines}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+{}[CLOSEUP Pam] & A camera shot, from the next line of dialogue \\
+{}[PAUSE 1.5] & Silence, 0 to 30 s. \cd{[PAUSE]} alone is 1 s. \\
+{}[bow ALL] & Everyone named gestures together, and the movie waits for them \\
+\end{tabularx}
+
+\section{Comments}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+\# note & To the end of the line. Also \cd{// note}. Must start the line or follow a space. \\
+/* note */ & Everything between, across any number of lines \\
+\end{tabularx}
+
+\section{Timing}
+\begin{tabularx}{\linewidth}{@{}L r@{}}
+Before the first line & 0.7 s \\
+Each line & as long as the voice takes \\
+Between lines & 0.3 s \\
+\cd{[PAUSE n]} & n s \\
+After the last line & 1.2 s \\
+\end{tabularx}
+To slow things down, use \cd{[PAUSE]}, a lower \cd{Speed}, or more commas and periods.
+
+\columnbreak
+
+\section{Gestures}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L r@{}}
+wave & Raises the right arm and waves & 1.6 s \\
+point & Points forward, leaning in & 1.4 s \\
+shrug & Forearms out, shoulders up & 1.3 s \\
+nod & Nods yes & 1.1 s \\
+shake & Shakes head no & 1.2 s \\
+facepalm & Hand to face, head down & 2.0 s \\
+armsup & Both arms straight up & 1.6 s \\
+think & Hand to chin, other arm folded & 2.2 s \\
+thumbsup & Thumb up, a pump and a nod & 1.8 s \\
+bow & Bends forward at the waist & 1.8 s \\
+sad & Looks away and down, shakes head & 2.4 s \\
+\end{tabularx}
+\begin{itemize}
+\item Spaces don't matter: \cd{[Thumbs Up]} is \cd{[thumbsup]}.
+\item A gesture lasts its own length, whatever the length of the line, and can carry on into the next line.
+\item Each character does one gesture at a time. Starting a new one before the last has finished makes the arms jump back to rest.
+\end{itemize}
+
+\subsection{Who does it}
+\begin{code}
+\begin{Verbatim}[fontsize=\small]
+Gary: Thanks! [wave Pam and Ruth] Bye.
+Ruth: [thumbsup Gary, Pam] Done.
+[bow ALL]
+\end{Verbatim}
+\end{code}
+\begin{itemize}
+\item A plain gesture is done by the speaker.
+\item Names after the gesture mean those characters do it instead. Separate them with spaces, commas or \cd{and}. \cd{ALL} or \cd{everyone} means the whole cast.
+\item On a line of its own, a gesture needs names. \cd{[bow]} alone is an error.
+\end{itemize}
+
+\columnbreak
+
+\section{Camera shots}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+{}[WIDE] & The whole set, from a distance \\
+{}[TWO SHOT] & Everyone, waist up. Also \cd{[TWO]}. \\
+{}[CLOSEUP Pam] & Head and shoulders. Also \cd{[CLOSE Pam]}. \\
+{}[OVER Pam] & Over Pam's shoulder, at whoever is talking to her \\
+{}[LOW Pam] & Looking up at Pam \\
+{}[HIGH] & Looking down at everyone; \cd{[HIGH Pam]} at Pam \\
+{}[AUTO] & A shot chosen for every line \\
+\end{tabularx}
+\begin{itemize}
+\item On a line of its own, a shot starts with the next line of dialogue. Inside a line, it starts at that point. It lasts until the next shot.
+\item Movies open \cd{WIDE}. A shot before the first line opens the movie instead.
+\item \textbf{No name:} \cd{CLOSEUP} and \cd{LOW} mean the speaker, or on a line of their own, the next speaker. \cd{OVER} means over the shoulder of whoever the speaker is talking to.
+\item \textbf{Talking to} means the last other person who spoke, or failing that the next. Name someone to override it: \cd{[OVER Sam]}.
+\item \textbf{AUTO} uses a two-shot on the 1st line and every 5th; on other even lines with a new speaker, \cd{OVER} the previous speaker; otherwise a close-up of the speaker.
+\end{itemize}
+
+\section{Command line}
+\begin{code}
+\begin{Verbatim}[fontsize=\small]
+python3 talkies.py SCRIPT [options]
+\end{Verbatim}
+\end{code}
+\note{On Windows, type \cd{py} instead of \cd{python3}.}\par
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+-o FILE & Where to write the MP4. Default: \cd{movies/} \\
+-{}-open & Play it when it's done \\
+-{}-style toon & Override the script's Style \\
+-{}-resolution 1080p & Override the script's Resolution \\
+-{}-draft & Blender: faster and rougher \\
+-{}-browser & Draw with a web browser, not Blender \\
+-{}-software & With \cd{-{}-browser}: no graphics card \\
+-{}-voices & List this computer's voices \\
+\end{tabularx}
+
+\end{multicols*}
+\end{document}
