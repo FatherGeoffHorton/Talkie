@@ -68,10 +68,10 @@ STANDARD_COLORS = {"red": "#d9534f", "orange": "#ef8a3c", "yellow": "#f0c93c", "
                    "violet": "#8e6ad8", "crimson": "#b8283c", "lavender": "#b8a6e0", "silver": "#c0c4c8"}
 HATS = ["none", "cap", "top", "bow", "beanie"]
 OUTFITS = ["normal", "robes"]
-NEW_SECTIONS = ("SETUP", "CHARACTER", "SCRIPT")
+SECTIONS = ("SETUP", "CHARACTER", "SCRIPT")
 # Settings that [SETUP] may give in place of environment variables
 ENV_KEYS = {"talkiesblender": "TALKIES_BLENDER", "blender": "TALKIES_BLENDER",
-            "talkieschrome": "TALKIES_CHROME", "chrome": "TALKIES_CHROME",
+            "talkiesbrowser": "TALKIES_BROWSER", "browser": "TALKIES_BROWSER",
             "talkiestts": "TALKIES_TTS", "tts": "TALKIES_TTS",
             "talkiespiper": "TALKIES_PIPER", "piper": "TALKIES_PIPER"}
 TTS_ENGINES = {"say": "macOS", "sapi": "Windows", "espeak": None}
@@ -101,16 +101,12 @@ def resolution_value(text, n=None):
 _ENV_BEFORE = {}  # what the environment held before a script changed it
 
 
-def strip_comments(text, sectioned=True):
+def strip_comments(text):
     """Remove /* block */ comments, and # or // comments that start a line or follow a space.
-    A backslash before # makes it a plain #. In the older format, only lines starting with
-    # or // are comments, so CAST lines can still use #3b7dd8 colors."""
+    A backslash before # makes it a plain #."""
     text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
     out = []
     for n, line in enumerate(text.splitlines(), 1):
-        if not sectioned:
-            out.append("" if re.match(r"\s*(#|//)", line) else line.strip())
-            continue
         m = re.search(r"=\s*#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", line)
         if m:
             raise ValueError(f"Line {n}: # starts a comment. Write hex colors with 0x: 0x{m.group(1)}")
@@ -280,8 +276,8 @@ def make_character(o, i, line_of):
     }
 
 
-def parse_new(lines):
-    """The sectioned format: [SETUP] key = value lines, a [CHARACTER] section per character,
+def parse_script_sections(lines):
+    """[SETUP] key = value lines, a [CHARACTER] section per character,
     then [SCRIPT] with the dialogue."""
     setup, chars, events, section, cur = {}, [], [], None, None
     keys = {"SETUP": {"title": "title", "setting": "set", "set": "set", "style": "style",
@@ -307,7 +303,7 @@ def parse_new(lines):
         if not line:
             continue
         m = re.fullmatch(r"\[\s*(\w+)\s*\]", line)
-        if m and m.group(1).upper() in NEW_SECTIONS:
+        if m and m.group(1).upper() in SECTIONS:
             check_name(cur if section == "CHARACTER" else None)
             if section is None and m.group(1).upper() != "SETUP":
                 raise ValueError(f"Line {n}: a script starts with [SETUP], before [{m.group(1).upper()}].")
@@ -332,7 +328,7 @@ def parse_new(lines):
                 raise ValueError(f"Line {n}: [{section}] has no setting '{m.group(1)}'. Settings: "
                                  + ", ".join(sorted({shown.get(x, x.title()) for x in keys[section]
                                                     if x not in ('set', 'color', 'rate', 'size') and x not in ENV_KEYS}
-                                                   | ({"TALKIES_BLENDER", "TALKIES_CHROME", "TALKIES_TTS", "TALKIES_PIPER"}
+                                                   | ({"TALKIES_BLENDER", "TALKIES_BROWSER", "TALKIES_TTS", "TALKIES_PIPER"}
                                                       if section == "SETUP" else set()), key=str.lower)))
             if section == "SETUP" and k in ENV_KEYS:
                 if ENV_KEYS[k] == "TALKIES_TTS" and v and v.lower() not in TTS_ENGINES:
@@ -379,71 +375,6 @@ def parse_new(lines):
         raise ValueError(f"Unknown style '{setup['style']}'. Try: " + ", ".join(STYLES))
     return (setup.get("title") or "Untitled", set_name, style, characters, events, setup.get("env", {}),
             setup.get("resolution"))
-
-
-def parse_old(lines):
-    """The original one-thing-per-line format: TITLE, SET, STYLE, CAST lines and Name: lines."""
-    title, set_name, style, size = "Untitled", "room", "normal", None
-    cast, order, events = {}, [], []
-    for n, line in enumerate(lines, 1):
-        if not line:
-            continue
-        up = line.upper()
-        if up.startswith("TITLE "):
-            title = line[6:].strip() or title
-            continue
-        if up.startswith("RESOLUTION "):
-            size = resolution_value(line[11:].strip(), n)
-            continue
-        if up.startswith("STYLE "):
-            want = re.sub(r"[\s_\-]", "", line[6:].lower())
-            style = STYLE_ALIASES.get(want, want)
-            if style not in STYLES:
-                raise ValueError(f"Line {n}: unknown style '{line[6:].strip()}'. Try: " + ", ".join(STYLES))
-            continue
-        if up.startswith("SET "):
-            want = re.sub(r"[\s_\-]", "", line[4:].lower())
-            set_name = SET_ALIASES.get(want, want)
-            if set_name not in SETS:
-                raise ValueError(f"Line {n}: unknown set '{line[4:].strip()}'. Try: " + ", ".join(SETS))
-            continue
-        if up.startswith("CAST "):
-            parts = line[5:].split()
-            if not parts:
-                continue
-            name, opts = parts[0], {"_line": n}
-            name = next((x for x in order if x.lower() == name.lower()), name)
-            for p in parts[1:]:
-                if "=" in p:
-                    k, v = p.split("=", 1)
-                    k = re.sub(r"[\s_]", "", k.lower())
-                    k = {"rate": "speed", "color": "outfitcolor"}.get(k, k)
-                    v = v.replace("_", " ")
-                    if k in ("outfitcolor", "capcolor", "bowcolor", "skin", "hair") and v.startswith("#"):
-                        v = "0x" + v[1:]  # the older format writes hex colors with #
-                    opts[k] = v
-            cast.setdefault(name, {}).update(opts)
-            if name not in order:
-                order.append(name)
-            continue
-        ev = standalone(line, n)
-        if ev:
-            events.append(ev)
-            continue
-        m = re.fullmatch(r"([A-Za-z][\w\- ]{0,30}?)\s*:\s*(.+)", line)
-        if m:
-            who = m.group(1).strip()
-            who = next((x for x in order if x.lower() == who.lower()), who)  # names ignore case
-            events.append(parse_dialogue(who, m.group(2).strip(), n))
-            if who not in order:
-                order.append(who)
-            continue
-        raise ValueError(f"Line {n}: I don't understand \"{line}\"")
-    characters = []
-    for i, name in enumerate(order):
-        o = {"name": name, "hat": HATS[i % 4], **cast.get(name, {})}
-        characters.append(make_character(o, i, lambda k, d=o.get("_line", 0): d))
-    return title, set_name, style, characters, events, {}, size
 
 
 def apply_env(env):
@@ -524,7 +455,7 @@ def resolve_doers(events, names):
 def parse_script(text):
     """Turn a script into title, set, style, characters and a list of events.
 
-    Two formats are understood. The sectioned one (see Manual.md):
+    The format (see Manual.md):
         [SETUP]
         Title = "The Spec"
         Setting = room
@@ -533,12 +464,8 @@ def parse_script(text):
         Sex = F
         [SCRIPT]
         Pam: [wave] Hi! [CLOSEUP] Did you read it?
-    and the original one-thing-per-line one:
-        TITLE The Spec / SET room / CAST Bob voice=Fred / [WIDE] / Bob: (point) You skimmed it?
     """
-    sectioned = any(re.fullmatch(r"\[\s*(SETUP|CHARACTER|SCRIPT)\s*\]", l.strip(), re.I) for l in text.splitlines())
-    lines = strip_comments(text, sectioned)
-    title, set_name, style, characters, events, env, size = (parse_new if sectioned else parse_old)(lines)
+    title, set_name, style, characters, events, env, size = parse_script_sections(strip_comments(text))
     if not any(e["type"] == "line" for e in events):
         raise ValueError("The script has no dialogue. Write lines like  Bob: Hello.")
     if len(characters) > 4:

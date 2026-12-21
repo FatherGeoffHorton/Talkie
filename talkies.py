@@ -8,13 +8,14 @@
     python3 talkies.py script.txt --open          # play it when done
     python3 talkies.py script.txt --draft         # quicker, rougher Blender render
     python3 talkies.py script.txt --style toon    # flat cartoon look with ink outlines
-    python3 talkies.py script.txt --chrome        # draw with Chrome instead of Blender
+    python3 talkies.py script.txt --browser       # draw with a web browser instead of Blender
 
     python3 talkies.py --voices                   # list the voices on this computer
 
 Works on macOS, Windows and Linux. Voices come from the computer's own speech
 engine (see tts.py). Frames are drawn by Blender (found automatically, or set
-TALKIES_BLENDER to its path), or by Chrome/Edge running invisibly with --chrome.
+TALKIES_BLENDER to its path), or by a web browser (Chrome, Edge, Opera or Firefox)
+running invisibly with --browser.
 ffmpeg joins frames and sound. See README.md.
 """
 import argparse
@@ -62,21 +63,31 @@ def find_blender():
     return next((c for c in cands if c and os.path.isfile(c)), None)
 
 
-def find_chrome():
-    cands = [os.environ.get("TALKIES_CHROME", "")]
+def find_browser():
+    cands = [os.environ.get("TALKIES_BROWSER", "")]
     if sys.platform == "darwin":
         cands += ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
                   os.path.expanduser("~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
                   "/Applications/Chromium.app/Contents/MacOS/Chromium",
-                  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
+                  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                  "/Applications/Firefox.app/Contents/MacOS/firefox"]
     elif sys.platform.startswith("win"):
         for d in _win_dirs():
             cands += [os.path.join(d, "Google", "Chrome", "Application", "chrome.exe"),
                       os.path.join(d, "Microsoft", "Edge", "Application", "msedge.exe")]
+        cands += [os.path.join(d, "Mozilla Firefox", "firefox.exe") for d in _win_dirs()]
     else:
         cands += [shutil.which(n) or "" for n in
-                  ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge")]
+                  ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge",
+                   "firefox")]
     return next((c for c in cands if c and os.path.isfile(c)), None)
+
+
+def browser_name(path):
+    """What to call the browser in messages: Chrome, Edge, Firefox, Opera and so on."""
+    base = os.path.splitext(os.path.basename(path))[0].lower()
+    return {"msedge": "Edge", "microsoft edge": "Edge", "google chrome": "Chrome", "google-chrome": "Chrome",
+            "google-chrome-stable": "Chrome", "chromium-browser": "Chromium"}.get(base, base.title())
 
 
 def open_file(path):
@@ -151,8 +162,9 @@ def render_blender(blender, plan, args, out):
     return None, server.finish(plan["job"], plan["frames"], out)
 
 
-def render_chrome(chrome, plan, args, out):
-    """Draw frames with headless Chrome; the page asks the server to encode. Returns (error, path)."""
+def render_browser(browser, plan, args, out):
+    """Draw frames with a headless browser; the page asks the server to encode. Returns (error, path).
+    `browser` is Chrome or a browser built on it (Edge, Chromium, Opera, Brave), or Firefox."""
     total, result, done, started = plan["frames"], {}, threading.Event(), time.time()
     server.HOOKS.update({
         "out": out,
@@ -163,23 +175,29 @@ def render_chrome(chrome, plan, args, out):
     server.Handler.quiet = True
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    profile = tempfile.mkdtemp(prefix="talkies-chrome-")
+    profile = tempfile.mkdtemp(prefix="talkies-browser-")
     url = f"http://127.0.0.1:{httpd.server_address[1]}/render.html?job={plan['job']}"
-    proc = subprocess.Popen([
-        chrome, "--headless=new", f"--user-data-dir={profile}",
-        "--no-first-run", "--no-default-browser-check", "--disable-extensions",
-        "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
-        *(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] if args.software else []),
-        f"--window-size={plan['width']},{plan['height']}", url,
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    name, env = browser_name(browser), None
+    if name == "Firefox":  # its own options; a fresh profile keeps it apart from any Firefox already open
+        cmd = [browser, "--headless", "--no-remote", "--profile", profile,
+               f"--window-size={plan['width']},{plan['height']}", url]
+        if args.software:
+            env = {**os.environ, "MOZ_WEBRENDER_SOFTWARE": "1", "LIBGL_ALWAYS_SOFTWARE": "1"}
+    else:
+        cmd = [browser, "--headless=new", f"--user-data-dir={profile}",
+               "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+               "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+               *(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] if args.software else []),
+               f"--window-size={plan['width']},{plan['height']}", url]
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
     try:
         deadline = time.time() + args.timeout
         while not done.wait(1):
             if proc.poll() is not None:
-                result["error"] = "Chrome exited unexpectedly."
+                result["error"] = f"{name} exited unexpectedly."
                 break
             if time.time() > deadline:
-                result["error"] = "Timed out waiting for Chrome."
+                result["error"] = f"Timed out waiting for {name}."
                 break
     except KeyboardInterrupt:
         result["error"] = "Cancelled."
@@ -207,8 +225,9 @@ def main():
                     help="picture size: 240p, 360p, 480p, 540p, 720p (default), 1080p, 1440p, 4K, or WIDTHxHEIGHT "
                          "such as 640x360; overrides the script's Resolution")
     ap.add_argument("--draft", action="store_true", help="Blender: faster, rougher render (no background blur)")
-    ap.add_argument("--chrome", action="store_true", help="draw with headless Chrome instead of Blender")
-    ap.add_argument("--software", action="store_true", help="Chrome: draw without the graphics card")
+    ap.add_argument("--browser", action="store_true",
+                    help="draw with a web browser (Chrome, Edge, Opera or Firefox) instead of Blender")
+    ap.add_argument("--software", action="store_true", help="--browser: draw without the graphics card")
     ap.add_argument("--timeout", type=float, default=3600, help="give up after this many seconds")
     args = ap.parse_args()
     if args.voices:
@@ -228,15 +247,15 @@ def main():
             ap.error(str(e))
     with open(args.script, encoding="utf-8") as f:
         text = f.read()
-    try:  # the script's [SETUP] may say where Blender or Chrome is
+    try:  # the script's [SETUP] may say where Blender or the browser is
         server.apply_env(server.parse_script(text)["env"])
     except ValueError as e:
         sys.exit(f"Script problem: {e}")
 
-    blender = None if args.chrome else find_blender()
-    chrome = find_chrome() if (args.chrome or not blender) else None
-    if not blender and not chrome:
-        sys.exit("Couldn't find Blender or Google Chrome to draw the frames. Install Blender, "
+    blender = None if args.browser else find_blender()
+    browser = find_browser() if (args.browser or not blender) else None
+    if not blender and not browser:
+        sys.exit("Couldn't find Blender or a web browser (Chrome, Edge or Firefox) to draw the frames. Install Blender, "
                  "or set TALKIES_BLENDER to the full path of the Blender program.")
     os.makedirs(server.JOBS, exist_ok=True)
 
@@ -251,7 +270,7 @@ def main():
           f"({', '.join(c['name'] + '=' + os.path.basename(c['voice']) for c in plan['characters'])})", file=sys.stderr)
     for w in plan.get("warnings", []):
         print("  note: " + w, file=sys.stderr)
-    print(f"Drawing with {'Blender' if blender else 'Chrome'}"
+    print(f"Drawing with {'Blender' if blender else browser_name(browser)}"
           f"{' (cartoon style)' if plan['style'] == 'toon' else ''}...", file=sys.stderr)
 
     out = os.path.abspath(args.output) if args.output else None
@@ -259,7 +278,7 @@ def main():
         os.makedirs(os.path.dirname(out), exist_ok=True)
     try:
         err, path = (render_blender(blender, plan, args, out) if blender
-                     else render_chrome(chrome, plan, args, out))
+                     else render_browser(browser, plan, args, out))
     finally:
         shutil.rmtree(os.path.join(server.JOBS, plan["job"]), ignore_errors=True)
     if err:

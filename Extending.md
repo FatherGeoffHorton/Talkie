@@ -20,17 +20,17 @@ How to add your own settings (backgrounds), hats, outfits, gestures, colors and 
 
 ```
 script.txt ──► server.py ──► plan.json ──┬──► blender_render.py (Blender) ──► frames ──► MP4
-               (parse, voices,           └──► web/movie.js (Chrome, and the previewer)
+               (parse, voices,           └──► web/movie.js (browser, and the previewer)
                 timing, mouth shapes)
 ```
 
 | File | What it does |
 |---|---|
-| `talkies.py` | The command-line tool. Finds Blender or Chrome, runs the steps, shows progress. |
+| `talkies.py` | The command-line tool. Finds Blender or a web browser, runs the steps, shows progress. |
 | `server.py` | Reads the script (both formats), checks it, makes the voices, works out the timing and mouth movements, and writes `plan.json`. Also encodes the MP4 and runs the live previewer. |
 | `tts.py` | The speech engines: macOS `say`, Windows SAPI, espeak-ng, Piper. |
 | `blender_render.py` | Builds the scene in Blender, animates it and renders each frame. |
-| `web/movie.js` | Builds the same scene in Three.js, for `--chrome` and the live previewer. |
+| `web/movie.js` | Builds the same scene in Three.js, for `--browser` and the live previewer. |
 | `web/render.html`, `web/index.html`, `web/app.js` | The headless render page, and the previewer page. |
 | `tools/frames.py` | Renders a few still frames, for checking changes. |
 
@@ -45,7 +45,7 @@ Every visible thing exists in **two renderers that must match**: `blender_render
 3. Build it again in **`web/movie.js`**, with the same sizes, positions and colors.
 4. Add it to **[Manual.md](Manual.md)** and to the help table in **`web/index.html`**.
 
-If you only change one renderer, movies made with Blender and with `--chrome` will look different. If you only change the renderers, the parser will reject the new name.
+If you only change one renderer, movies made with Blender and with `--browser` will look different. If you only change the renderers, the parser will reject the new name.
 
 ## Building blocks
 
@@ -95,10 +95,10 @@ Render a few still frames from both renderers and compare them:
 
 ```bash
 python3 tools/frames.py examples/the_spec.txt 30,120,300 --draft
-python3 tools/frames.py examples/the_spec.txt 30,120,300 --chrome
+python3 tools/frames.py examples/the_spec.txt 30,120,300 --browser
 ```
 
-The frames go to `frames/` as `blender_00030.jpg`, `chrome_00030.jpg` and so on. Frame numbers are at 24 per second, so frame 120 is 5 seconds in. Add `--style toon` to check the cartoon look, which has its own shading and outlines.
+The frames go to `frames/` as `blender_00030.jpg`, `browser_00030.jpg` and so on. Frame numbers are at 24 per second, so frame 120 is 5 seconds in. Add `--style toon` to check the cartoon look, which has its own shading and outlines.
 
 Write a short test script that shows off your change. Use `[WIDE]`, `[CLOSEUP Name]`, `[OVER Name]` and `[LOW Name]` to see it from several sides, since the over-the-shoulder and low shots look at the scene from angles a wide shot doesn't. For a gesture, pick frames spread through it.
 
@@ -291,7 +291,7 @@ Add a line such as `"mint": "#98d8b0"` to the right table. Names are lowercase. 
 
 ## Adding a camera shot
 
-**1. `server.py`**: add the shot word to `SHOTS`, and any other spellings to `SHOT_ALIASES`. If the shot needs a character, add it to the list in `fill_targets()` that fills in a missing name (`CLOSE`, `LOW`, `OVER`).
+**1. `server.py`**: add the shot word to `SHOTS`, and any other spellings to `SHOT_ALIASES`. If the shot needs a character, add it to the list in `fill_targets()` that fills in a missing name (`CLOSE`, `LOW`, `OVER`). A missing name becomes the speaker (or, for a shot on its own line, the next speaker), except for `OVER`, which uses `listener_near()` to guess who the speaker is talking to (the rule is in the manual under "Who someone is talking to").
 
 **2. `blender_render.py`**: add a branch to `shot_camera(s, t)`. It returns the camera position, the point it looks at, the vertical field of view in degrees, and whether to blur the background:
 
@@ -311,4 +311,4 @@ Useful values inside the shot functions: `ch` is the named character, `head_pos(
 - [ ] It looks right in `--style toon` too.
 - [ ] It looks right from the wide, close-up, over-the-shoulder and low shots.
 - [ ] [Manual.md](Manual.md) and the help table in `web/index.html` list it.
-- [ ] `examples/` still render: `python3 talkies.py examples/the_spec.txt --chrome`.
+- [ ] `examples/` still render: `python3 talkies.py examples/the_spec.txt --browser`.

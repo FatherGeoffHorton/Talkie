@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: MIT
 """Render a few still frames of a script, for checking changes without making a whole movie.
 
-    python3 tools/frames.py SCRIPT 24,120,300 [--out DIR] [--style toon] [--draft] [--chrome]
+    python3 tools/frames.py SCRIPT 24,120,300 [--out DIR] [--style toon] [--draft] [--browser]
 
 Frame numbers are at 24 per second (frame 120 is 5 s in). With Blender (the default), only
-the frames asked for are drawn. With --chrome, the whole movie is drawn (it's fast) and the
+the frames asked for are drawn. With --browser, the whole movie is drawn (it's fast) and the
 frames are taken from it. The JPEGs go to DIR (default: frames/ next to talkies.py), named
-<renderer>_<frame>.jpg, so Blender and Chrome versions can be compared side by side.
+<renderer>_<frame>.jpg, so Blender and browser versions can be compared side by side.
 """
 import argparse
 import os
@@ -31,7 +31,7 @@ def main():
     ap.add_argument("--style", choices=["normal", "toon"])
     ap.add_argument("--resolution")
     ap.add_argument("--draft", action="store_true", help="Blender: quicker, rougher frames")
-    ap.add_argument("--chrome", action="store_true", help="draw with Chrome instead of Blender")
+    ap.add_argument("--browser", action="store_true", help="draw with a web browser instead of Blender")
     args = ap.parse_args()
     frames = [int(f) for f in args.frames.split(",")]
     size = server.resolution_value(args.resolution) if args.resolution else None
@@ -47,16 +47,16 @@ def main():
         bad = [f for f in frames if not 0 <= f < plan["frames"]]
         if bad:
             sys.exit(f"The movie has frames 0 to {plan['frames'] - 1}; not {bad}")
-        if args.chrome:
-            chrome = talkies.find_chrome() or sys.exit("Chrome wasn't found.")
+        if args.browser:
+            browser = talkies.find_browser() or sys.exit("No web browser was found. Set TALKIES_BROWSER.")
             movie = os.path.join(tempfile.mkdtemp(), "m.mp4")
             ns = argparse.Namespace(software=False, timeout=3600)
-            err, _ = talkies.render_chrome(chrome, plan, ns, movie)
+            err, _ = talkies.render_browser(browser, plan, ns, movie)
             if err:
                 sys.exit(err)
             for f in frames:
                 subprocess.run([server.FFMPEG, "-v", "error", "-y", "-i", movie, "-vf", f"select=eq(n\\,{f})",
-                                "-frames:v", "1", os.path.join(args.out, f"chrome_{f:05d}.jpg")], check=True)
+                                "-frames:v", "1", os.path.join(args.out, f"browser_{f:05d}.jpg")], check=True)
             shutil.rmtree(os.path.dirname(movie), ignore_errors=True)
         else:
             blender = talkies.find_blender() or sys.exit("Blender wasn't found.")

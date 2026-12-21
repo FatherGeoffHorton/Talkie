@@ -31,15 +31,13 @@ Gary: [wave] Morning, Pam. [CLOSEUP Pam] Did you read the spec?
 Pam: [nod] All forty pages.
 ```
 
-Scripts in the older XtraNormal-style format (`TITLE`, `CAST`, `(wave)`) still work.
-
 ## Files
 
 - `talkies.py`: the command-line tool.
 - `tts.py`: voices: macOS `say`, Windows speech, Linux espeak-ng, or Piper anywhere.
 - `server.py`: script parsing, mouth timing, MP4 encoding, and the optional live previewer.
 - `blender_render.py`: builds the set, characters, gestures and camera shots in Blender, and renders the frames.
-- `web/`: the same scene in Three.js, used by `--chrome` and by the previewer. `web/three.module.js` is Three.js r170 (MIT license), kept locally so no internet is needed. Changes to the look must be made in both this folder and `blender_render.py`.
+- `web/`: the same scene in Three.js, used by `--browser` and by the previewer. `web/three.module.js` is Three.js r170 (MIT license), kept locally so no internet is needed. Changes to the look must be made in both this folder and `blender_render.py`.
 - `tools/frames.py`: renders a few still frames, for checking changes.
 - `examples/`: sample scripts.
 

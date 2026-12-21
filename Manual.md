@@ -22,7 +22,6 @@ Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write w
   - [Timing](#timing)
   - [What the characters do on their own](#what-the-characters-do-on-their-own)
   - [Error messages](#error-messages)
-  - [The older format](#the-older-format)
 - [Voices](#voices)
 - [Command-line options](#command-line-options)
 - [Settings (environment variables)](#settings-environment-variables)
@@ -41,7 +40,7 @@ Talkies is a folder of files. Copy the whole folder (`talkies.py`, `tts.py`, `se
 |---|---|
 | Python 3.9 or newer, with numpy | Runs Talkies and measures the voices for lip sync |
 | ffmpeg | Converts audio and builds the MP4 |
-| Blender (tested with 5.3) | Draws the frames. Chrome or Edge can be used instead (`--chrome`). |
+| Blender (tested with 5.3) | Draws the frames. A web browser (Chrome, Edge, Opera or Firefox) can be used instead (`--browser`). |
 | Voices | Built into macOS and Windows. On Linux, install espeak-ng or Piper. |
 
 In the commands below, `cd` into the Talkies folder first.
@@ -103,7 +102,7 @@ For Debian and Ubuntu; other distributions have the same packages under similar 
    - Download one or more English voices from https://huggingface.co/rhasspy/piper-voices (under `en/`). Each voice is two files: `name.onnx` and `name.onnx.json`.
    - Put both files in a `voices/` folder inside the Talkies folder, or name a voice in your script: `Voice = voices/en_US-amy-medium.onnx`.
 
-Blender's renderer needs a graphics card with working drivers. On a server with no screen or graphics card, use `--chrome --software`, which is slower but needs neither.
+Blender's renderer needs a graphics card with working drivers. On a server with no screen or graphics card, use `--browser --software`, which is slower but needs neither.
 
 ### Check that everything works
 
@@ -125,15 +124,15 @@ Blender's renderer needs a graphics card with working drivers. On a server with 
 |---|---|
 | `ModuleNotFoundError: No module named 'numpy'` | Install numpy for the same Python you run Talkies with: `python3 -m pip install numpy` (Windows: `py -m pip install numpy`). If pip refuses with "externally managed environment", use your system's package (`brew install numpy`, `sudo apt install python3-numpy`) or a virtual environment: `python3 -m venv .venv`, then `.venv/bin/pip install numpy`, then run `.venv/bin/python talkies.py …` (Windows: `.venv\Scripts\python`). |
 | "ffmpeg wasn't found" | Install ffmpeg (see above), then open a new terminal. |
-| "Couldn't find Blender or Google Chrome" | Set `TALKIES_BLENDER` to the Blender program's full path. On macOS that's inside the app: `…/Blender.app/Contents/MacOS/Blender`. |
+| "Couldn't find Blender or a web browser" | Set `TALKIES_BLENDER` to the Blender program's full path. On macOS that's inside the app: `…/Blender.app/Contents/MacOS/Blender`. |
 | "No English voices found" / "No speech engine found" | Windows: add an English voice in Settings → Speech. Linux: `sudo apt install espeak-ng`, or set up Piper. |
 | A voice you named is replaced by another | That voice isn't installed on this computer. Run `--voices` to see the exact names. |
-| Blender fails, or frames are black | Update your graphics drivers, try `--draft`, or use `--chrome`. |
-| `--chrome` frames are black | Add `--software`. |
-| `--chrome` hangs or fails | Make sure `web/three.module.js` is in the Talkies folder; Chrome loads its 3D library from there. |
+| Blender fails, or frames are black | Update your graphics drivers, try `--draft`, or use `--browser`. |
+| `--browser` frames are black | Add `--software`. |
+| `--browser` hangs or fails | Make sure `web/three.module.js` is in the Talkies folder; the browser loads its 3D library from there. |
 | The external drive with Blender isn't connected | Connect it, or set `TALKIES_BLENDER` to another copy of Blender. |
 
-**Tested so far:** everything on macOS (Apple Silicon, Blender 5.3.1). The Windows and Linux voice handling and Blender/Chrome searches were tested with simulated output but haven't yet been run on real Windows or Linux computers.
+**Tested so far:** everything on macOS (Apple Silicon, Blender 5.3.1). The Windows and Linux voice handling and Blender/browser searches were tested with simulated output but haven't yet been run on real Windows or Linux computers.
 
 ---
 
@@ -184,8 +183,6 @@ A script has three sections, in this order, each starting with its name in squar
 - An unknown setting, or a value Talkies doesn't know, is an error that names the line and lists what's allowed.
 - The file is read as UTF-8 text.
 
-Scripts written in the [older format](#the-older-format) (`TITLE`, `CAST` and `(gesture)` lines) still work. Talkies decides which format a script uses by looking for a `[SETUP]`, `[CHARACTER]` or `[SCRIPT]` line.
-
 ### [SETUP]
 
 ```
@@ -201,7 +198,7 @@ Style = normal
 | `Setting` | `room`, `park`, `lab`, `beach` | `room` | The background; see below. |
 | `Style` | `normal`, `toon` | `normal` | How the movie is drawn; see below. |
 | `Resolution` | `240p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `4K`, or a size such as `640x360` | `720p` | The picture size; see below. |
-| `TALKIES_BLENDER`, `TALKIES_CHROME`, `TALKIES_TTS`, `TALKIES_PIPER` | As for the [environment variables](#settings-environment-variables) | Not set | Where to find Blender, Chrome or Piper, and which speech engine to use, for this script. The short names `Blender`, `Chrome`, `TTS` and `Piper` also work. |
+| `TALKIES_BLENDER`, `TALKIES_BROWSER`, `TALKIES_TTS`, `TALKIES_PIPER` | As for the [environment variables](#settings-environment-variables) | Not set | Where to find Blender, the browser for `--browser`, or Piper, and which speech engine to use, for this script. The short names `Blender`, `Browser`, `TTS` and `Piper` also work. |
 
 `[SETUP]` must be the first section, even if all its settings are left out.
 
@@ -240,7 +237,7 @@ Spaces, `_` and `-` are ignored, so `Setting = Computer Lab` works.
 | `normal` (also `3d`) | Smooth 3D shading, soft shadows, and in Blender a blurred background in close-ups |
 | `toon` (also `cartoon`, `cel`, `cel shaded`) | Like a hand-drawn cartoon: each surface is one flat color with a single hard-edged shadow tone, solid things get black ink outlines, and nothing is blurred |
 
-The `--style` command-line option overrides the script's Style, so you can render the same script both ways without editing it. The toon style works with every setting, gesture and camera shot, in both Blender and Chrome. In Blender it renders about twice as fast as `normal`, because there's no lens blur and the shading is simpler. Outlines are a fixed thickness in the scene, so they look bolder in close-ups than in wide shots.
+The `--style` command-line option overrides the script's Style, so you can render the same script both ways without editing it. The toon style works with every setting, gesture and camera shot, in both Blender and the browser (`--browser`). In Blender it renders about twice as fast as `normal`, because there's no lens blur and the shading is simpler. Outlines are a fixed thickness in the scene, so they look bolder in close-ups than in wide shots.
 
 ### [CHARACTER]
 
@@ -378,6 +375,13 @@ A camera shot on a line of its own takes effect when the next line of dialogue s
 - Inside a line, `[CLOSEUP]` and `[LOW]` mean the speaker, and `[OVER]` means over the shoulder of whoever the speaker is talking to.
 - On its own line, `[CLOSEUP]` and `[LOW]` mean whoever speaks next, and `[OVER]` means over the shoulder of whoever they're talking to.
 
+**Who someone is talking to.** Talkies doesn't know who a line is addressed to, so it guesses from who has been speaking. It picks the first of these that exists:
+1. The last person other than the speaker who spoke before this point in the script.
+2. Otherwise (near the start, before anyone else has spoken), the next person other than the speaker who speaks after it.
+3. Otherwise (the speaker is the only one with lines), the first other character in the cast, in the order they're listed.
+
+So in a conversation between Gary and Pam, Gary is talking to Pam and Pam to Gary. With three or more characters the guess can be wrong. For example, if Pam answers Gary and then turns to Sam, the guess is still Gary. When that happens, name the character: `[OVER Sam]`.
+
 **OVER in detail.** `[OVER Pam]` looks past Pam toward the next character, other than Pam, who speaks. When someone else starts talking during the shot, the camera turns to them, still from behind Pam. If other characters stand between Pam and the speaker, the camera swings wider and higher so it can see past them; Pam may then be out of the picture.
 
 **AUTO in detail.** After `[AUTO]`, every line gets its own shot. The rules, counting lines from the AUTO:
@@ -450,26 +454,6 @@ Script problem: Line 30: a gesture goes inside a character's line, e.g.  Pam: [w
 Script problem: Line 31: PAUSE needs a number of seconds
 ```
 
-### The older format
-
-Scripts in Talkies' first format, modelled on XtraNormal's, still work. A script is in the older format if it has no `[SETUP]`, `[CHARACTER]` or `[SCRIPT]` line. `examples/old_format.txt` is an example.
-
-```
-TITLE The Spec
-SET room
-STYLE toon
-CAST Gary voice=Daniel color=#3b7dd8 hat=cap sex=m hair=brown
-CAST Pam voice=Samantha color=red hat=none sex=f
-[WIDE]
-Gary: (wave) Morning, Pam. Did you read the spec I sent?
-```
-
-- `TITLE`, `SET`, `STYLE` and `RESOLUTION` lines take the same values as Title, Setting, Style and Resolution in `[SETUP]`.
-- `CAST Name key=value …` takes the same settings as `[CHARACTER]`. Hex colors can be written with `#` (`color=#3b7dd8`) or `0x`. Settings are written `key=value` with no spaces around `=` and spaces in values written as underscores (`voice=Microsoft_Zira_Desktop`). `rate` and `color` are other names for Speed and OutfitColor.
-- Characters don't need a CAST line: anyone who speaks is in the cast. Without a `hat` setting, characters get no hat, a cap, a top hat and a bow in turn.
-- Comments must be on their own line, starting with `#` or `//`. A `#` later in a line is part of the line.
-- Dialogue, gestures, camera shots and pauses work just as in `[SCRIPT]`, including markers in the middle of a line.
-
 ---
 
 ## Voices
@@ -524,8 +508,8 @@ python3 talkies.py --voices
 | `--style normal`, `--style toon` | The look of the movie. Overrides the script's [Style](#setup-1). |
 | `--resolution SIZE` | The picture size: `240p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `4K`, or a size such as `640x360`. Overrides the script's [Resolution](#setup-1). |
 | `--draft` | Blender only: a faster, rougher render (fewer smoothing samples, no background blur) for checking timing and camera work |
-| `--chrome` | Draw with Chrome or Edge running invisibly instead of Blender. Much faster, with simpler lighting and no background blur. |
-| `--software` | With `--chrome`: draw without the graphics card. Slow, but try it if frames come out black. |
+| `--browser` | Draw with a web browser running invisibly instead of Blender. Much faster, with simpler lighting and no background blur. Talkies looks for Chrome, Chromium, Edge and then Firefox; set `TALKIES_BROWSER` to use another, such as Opera. |
+| `--software` | With `--browser`: draw without the graphics card. Slow, but try it if frames come out black. |
 | `--voices` | List the speech engine and voices on this computer, then exit |
 | `--timeout SECONDS` | Give up if drawing takes longer than this. Default 3600 (one hour). |
 | `-h`, `--help` | Show the options |
@@ -548,12 +532,11 @@ TALKIES_TTS = say
 - **A setting in the script takes priority** over the same environment variable.
 - **Scripts can still move between computers.** If the script names a program this computer doesn't have (say, a Mac path on Windows), or a speech engine it can't run (`sapi` on a Mac), Talkies prints a note and carries on as if the setting weren't there: it uses the environment variable if there is one, and otherwise looks in the usual places.
 - `TALKIES_TTS` must be `say`, `sapi` or `espeak`; anything else is a script error.
-- The older script format has no way to give these settings.
 
 | Setting | Meaning | Example |
 |---|---|---|
 | `TALKIES_BLENDER` | Full path to the Blender program, if Talkies doesn't find it | macOS: `/Applications/Blender.app/Contents/MacOS/Blender`; Windows: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` |
-| `TALKIES_CHROME` | Full path to Chrome, Chromium or Edge, for `--chrome` | `C:\Program Files\Google\Chrome\Application\chrome.exe` |
+| `TALKIES_BROWSER` | Full path to the browser for `--browser`: Chrome, Chromium, Edge, Firefox, or another browser built on Chrome, such as Opera or Brave | macOS: `/Applications/Opera.app/Contents/MacOS/Opera`; Windows: `C:\Program Files\Mozilla Firefox\firefox.exe` |
 | `TALKIES_TTS` | Force a speech engine: `say`, `sapi` or `espeak` | `espeak` |
 | `TALKIES_PIPER` | Full path to the `piper` program, if it isn't on the PATH | `/home/me/piper/piper` |
 | `PORT` | Port for the live previewer (`server.py`) | `8765` |
@@ -588,20 +571,20 @@ $env:TALKIES_BLENDER = "C:\Program Files\Blender Foundation\Blender 5.3\blender.
 
 ## Renderers
 
-| | Blender (default) | Chrome (`--chrome`) |
+| | Blender (default) | Browser (`--browser`) |
 |---|---|---|
 | Speed | About 1 second per frame at full quality (a 20-second movie takes about 8 minutes on an Apple Silicon Mac); `--draft` is about 4 times faster | Many frames per second (seconds per movie) |
 | Look (`normal` style) | Soft shadows, light from the floor lamp, background blur in close-ups | Simpler lighting, no background blur |
 | Look (`toon` style) | Flat colors, hard shadows, ink outlines | Nearly the same as Blender |
-| Needs | Blender | Chrome or Edge |
+| Needs | Blender | Chrome, Edge, Firefox, or another browser built on Chrome, such as Opera |
 
-Both draw the same set, characters, gestures and camera shots. The Blender version is in `blender_render.py`; the Chrome version is in `web/movie.js`.
+Both draw the same set, characters, gestures and camera shots. The Blender version is in `blender_render.py`; the browser version is in `web/movie.js`. All the browsers draw the same picture.
 
 ---
 
 ## The live previewer
 
-`python3 server.py` starts a small web page at http://localhost:8765. There you can type a script, press **Preview** to watch it instantly with sound, and **Make MP4** to save it with the Chrome renderer. It's handy for working out timing and camera shots before a full Blender render.
+`python3 server.py` starts a small web page at http://localhost:8765. There you can type a script, press **Preview** to watch it instantly with sound, and **Make MP4** to save it with the browser renderer. It's handy for working out timing and camera shots before a full Blender render.
 
 ---
 
