@@ -3,6 +3,7 @@
 Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write who says what, which gestures they make, and where the camera points. Talkies makes the voices, moves the mouths, animates the characters and renders the movie.
 
 - [Setup](#setup)
+  - [Getting Talkies](#getting-talkies)
   - [macOS](#macos)
   - [Windows](#windows)
   - [Linux](#linux)
@@ -34,7 +35,7 @@ Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write w
 
 ## Setup
 
-Talkies is a folder of files. Copy the whole folder (`talkies.py`, `tts.py`, `server.py`, `blender_render.py`, `web/` and `examples/`) anywhere you like, then install what it needs. Once it's set up, Talkies doesn't need an internet connection.
+Talkies is a folder of files (`talkies.py`, `tts.py`, `server.py`, `blender_render.py`, `web/` and `examples/`). [Get it from GitHub](#getting-talkies), put the folder anywhere you like, then install what it needs. Once it's set up, Talkies doesn't need an internet connection.
 
 | Needed | What for |
 |---|---|
@@ -44,6 +45,32 @@ Talkies is a folder of files. Copy the whole folder (`talkies.py`, `tts.py`, `se
 | Voices | Built into macOS and Windows. On Linux, install espeak-ng or Piper. |
 
 In the commands below, `cd` into the Talkies folder first.
+
+### Getting Talkies
+
+Talkies is on GitHub at https://github.com/FatherGeoffHorton/Talkie. There are two ways to get it.
+
+**With git (easiest to keep up to date).** In a terminal (on Windows, PowerShell), go to the folder where you want Talkies to live, then run:
+
+```bash
+git clone https://github.com/FatherGeoffHorton/Talkie.git
+cd Talkie
+```
+
+This makes a folder called `Talkie` with everything in it. To get the latest version later, `cd` into that folder and run:
+
+```bash
+git pull
+```
+
+`git pull` leaves your own scripts and movies alone, but if you've edited one of Talkies' own files, git will refuse to overwrite it until you undo or save your edit.
+
+If you don't have git:
+- macOS: run `xcode-select --install` (Apple's developer tools, which include git), or `brew install git` once you have Homebrew (below).
+- Windows: `winget install Git.Git` in PowerShell, or download it from https://git-scm.com. Close and reopen PowerShell afterwards.
+- Linux: `sudo apt install git` (Debian, Ubuntu), `sudo dnf install git` (Fedora) or `sudo pacman -S git` (Arch).
+
+**Without git.** On the GitHub page, click the green **Code** button, then **Download ZIP**. Unzip it wherever you like. The folder is called `Talkie-main`; you can rename it. To update, download a new ZIP and copy your own scripts across.
 
 ### macOS
 
