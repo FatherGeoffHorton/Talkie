@@ -83,7 +83,7 @@ In the commands below, `cd` into the Talkies folder first.
    brew install python ffmpeg numpy
    ```
    Use Homebrew's Python (`/opt/homebrew/bin/python3` on Apple Silicon, `/usr/local/bin/python3` on Intel). The `python3` that comes with macOS may ask you to install or agree to Xcode first. If plain `python3` gives you trouble, type the full path instead.
-3. **Blender:** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications. It can also live on an external drive, as long as the drive is connected when you render.
+3. **Blender:** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications.
 4. **Voices:** already installed. For better ones, see [Voices](#voices).
 
 #### Windows
@@ -113,6 +113,8 @@ Run Talkies with `py` instead of `python3`:
 ```powershell
 py talkies.py examples\the_spec.txt --open
 ```
+
+`py` is the Python launcher that comes with Python for Windows. It works even when Python isn't on the PATH. If typing `python` runs Python for you, you can use `python` instead of `py` wherever this manual says `py`.
 
 #### Linux
 
@@ -160,9 +162,8 @@ Blender's renderer needs a graphics card with working drivers. On a server with 
 | Blender fails, or frames are black | Update your graphics drivers, try `--draft`, or use `--browser`. |
 | `--browser` frames are black | Add `--software`. |
 | `--browser` hangs or fails | Make sure `web/three.module.js` is in the Talkies folder; the browser loads its 3D library from there. |
-| The external drive with Blender isn't connected | Connect it, or set `TALKIES_BLENDER` to another copy of Blender. |
 
-**Tested so far:** everything on macOS (Apple Silicon, Blender 5.3.1). The Windows and Linux voice handling and Blender/browser searches were tested with simulated output but haven't yet been run on real Windows or Linux computers.
+**Tested so far:** macOS (Apple Silicon, Blender 5.3.1) and Windows. The Linux voice handling and Blender/browser searches were tested with simulated output but haven't yet been run on a real Linux computer.
 
 ---
 
@@ -210,10 +211,12 @@ A script has three sections, in this order, each starting with its name in squar
 - **Nothing is case-sensitive.** Section names, setting names, values, camera shots, gestures and character names can be written in any case: `[setup]`, `SEX = f`, `[closeup pam]` and `pam:` all work.
 - Each line is one instruction. Spaces at the start and end of a line are ignored, and so are blank lines.
 - In `[SETUP]` and `[CHARACTER]`, each line is a setting written `Setting = value`. Spaces around `=` are optional, and a value may be put in quotes: `Title = "The Spec"`. A setting can be left empty (`Voice =`) to use the default, or left out.
-- An unknown setting, or a value Talkies doesn't know, is an error that names the line and lists what's allowed.
+- An unknown setting, or a value Talkies doesn't know, produces an error that names the line and lists what's allowed.
 - The file is read as UTF-8 text.
 
 ### [SETUP]
+
+`[SETUP]` must be the first section, even if all its settings are left out.
 
 ```
 [SETUP]
@@ -229,8 +232,6 @@ Style = normal
 | `Style` | `normal`, `toon` | `normal` | How the movie is drawn; see below. |
 | `Resolution` | `240p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `4K`, or a size such as `640x360` | `720p` | The picture size; see below. |
 | `TALKIES_BLENDER`, `TALKIES_BROWSER`, `TALKIES_TTS`, `TALKIES_PIPER` | As for the [environment variables](#settings-environment-variables) | Not set | Where to find Blender, the browser for `--browser`, or Piper, and which speech engine to use, for this script. The short names `Blender`, `Browser`, `TTS` and `Piper` also work. |
-
-`[SETUP]` must be the first section, even if all its settings are left out.
 
 **Resolution.** The size of the movie's picture, in pixels:
 
@@ -271,6 +272,8 @@ The `--style` command-line option overrides the script's Style, so you can rende
 
 ### [CHARACTER]
 
+One `[CHARACTER]` block is required for each character in the script. Each `[CHARACTER]` section describes only one character. Only `Name` is required.
+
 ```
 [CHARACTER]
 Name = Pam
@@ -284,11 +287,9 @@ Voice = Samantha
 Speed = 155
 ```
 
-Each `[CHARACTER]` section describes one character. Only `Name` is required.
-
 | Setting | Values | Default | Meaning |
 |---|---|---|---|
-| `Name` | One word: letters, digits, `_`, `-` and `'` | – (required) | What the character is called in the script. Two characters can't share a name. |
+| `Name` | One word: letters, digits, `_`, `-` and `'` | – (required) | What the character is called in the script. Two characters can't share a name. The name is never spoken in the output (unless a character uses it). |
 | `Sex` | `M` or `F` (also `male`, `female`) | Not set | Picks a male or female default voice, and the hair style and build; see below. |
 | `Skin` | `light`, `fair`, `medium`, `tan`, `brown`, `dark`, or a hex code | A different tone for each character | Head and hands |
 | `Hair` | `brown`, `black`, `gray` (or `grey`), `red`, `blond`, `auburn`, `white`, `none`, or a hex code | Dark brown, black, auburn, brown in turn | Hair color. `none` (or `bald`) means no hair. |
@@ -304,7 +305,7 @@ Each `[CHARACTER]` section describes one character. Only `Name` is required.
 
 **Hex codes** start with `0x`, followed by 6 or 3 hex digits: `0x3b7dd8`, or `0x38d` for `0x3388dd`. They're written with `0x` rather than `#` because `#` starts a comment; `OutfitColor = #3b7dd8` is therefore an error.
 
-**What Sex changes.**
+**What the Sex setting does.**
 - **Voice:** if `Voice` is empty, the character gets an unused default voice of that sex. Talkies knows the sex of the usual macOS, Windows, espeak and Piper voices. A voice named in `Voice` is always used as asked, whatever its sex.
 - **Hair:** `M` (or no Sex) has short hair covering the top and back of the head down to the ears. `F` has a chin-length bob, open at the face.
 - **Build:** `F` has slightly narrower shoulders and body.
@@ -340,10 +341,10 @@ Name: What the character says.
 Name: [gesture] Words, [CAMERA SHOT] more words [gesture] and more.
 ```
 
-- The name comes first, then a colon. It must belong to a `[CHARACTER]`, in any case.
-- Everything after the colon is spoken, except what's in brackets.
+- The name comes first, then a colon. The name must match the name in a `[CHARACTER]` block.
+- Everything after the colon is spoken, except what's in brackets, in parentheses, or after a comment marker.
 - **Square brackets** hold a gesture or a camera shot, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
-- **Parentheses** can also hold a gesture. Anything else in parentheses is ignored (except the comment characters).
+- **Parentheses** can also hold a gesture. Anything else in parentheses is ignored.
 - Each dialogue line is spoken separately, with a short gap between lines. To keep talking with the same character, write the name again on the next line.
 
 **How a mid-line marker is timed.** Talkies works out how far through the words the marker is, then moves it to the nearest quiet moment in the voice, usually the gap between two words. Commas help: `Good morning, [CLOSEUP] everyone!` cuts in the pause after the comma.
@@ -372,7 +373,9 @@ Write the gesture name in square brackets inside a dialogue line, at the point w
 
 A gesture lasts its own length, whatever the length of the line, and eases in and out smoothly. A line can have several gestures; each one replaces the one before. A long gesture can carry on into the character's next line.
 
-**Gestures by other characters, or several at once.** A plain gesture is done by whoever is speaking. To have others do it, put their names after the gesture, the way camera shots take a name. `ALL` (or `everyone`) means the whole cast:
+**Gestures that overlap.** If a character starts a new gesture before the previous one has finished, the previous one stops at once and the new one eases in from the resting pose. The character's arms and head jump back to rest in a single frame, which looks like a jerk. To avoid it, leave enough speech between two gestures for the first to finish; the table gives each gesture's length.
+
+**Gestures by other characters, or several at once.** By default, a gesture embedded in a dialogue line is done by whoever is speaking. To have others do it, put their names after the gesture, the way camera shots take a name. `ALL` (or `everyone`) means the whole cast:
 
 ```
 Gary: Thank you all for coming. [wave Pam and Ruth] Say goodbye.
@@ -388,7 +391,7 @@ Names can be separated by spaces, commas or `and`, and ignore case. Each charact
 
 ### Camera shots
 
-A camera shot on a line of its own takes effect when the next line of dialogue starts. Inside a dialogue line, it takes effect at that point in the speech. Either way it stays until the next camera shot. Every movie opens with `WIDE`. During each shot the camera creeps slowly forward, so even long shots aren't completely still.
+A camera shot on a line of its own takes effect when the next line of dialogue starts. Inside a dialogue line, it takes effect at that point in the speech. Either way it stays until the next camera shot. During each shot the camera creeps slowly forward, so even long shots aren't completely still.
 
 | Shot | What you see |
 |---|---|
@@ -400,6 +403,16 @@ A camera shot on a line of its own takes effect when the next line of dialogue s
 | `[HIGH]` | Looking down from above at everyone |
 | `[HIGH Name]` | Looking down from above, centered on that character |
 | `[AUTO]` | The camera picks a shot for every line (see below) |
+
+**The opening shot.** A movie opens with `WIDE` unless you choose another shot. To choose one, put it in `[SCRIPT]` before the first line of dialogue (and before any pause or group gesture). It's used from the very first frame:
+
+```
+[SCRIPT]
+[CLOSEUP Pam]
+Pam: You're late.
+```
+
+`[AUTO]` works there too; the movie then opens with AUTO's first shot.
 
 **Leaving out the name.** `CLOSEUP`, `OVER` and `LOW` need a character, but you can leave the name out:
 - Inside a line, `[CLOSEUP]` and `[LOW]` mean the speaker, and `[OVER]` means over the shoulder of whoever the speaker is talking to.
@@ -585,7 +598,7 @@ $env:TALKIES_BLENDER = "C:\Program Files\Blender Foundation\Blender 5.3\blender.
 
 **Where Talkies looks for Blender if `TALKIES_BLENDER` isn't set:**
 - Every system: `blender` on the PATH.
-- macOS: `/Applications`, `~/Applications`, and Blender on any attached drive (`/Volumes/*/Blender/Blender.app`, `/Volumes/*/Applications/Blender.app`, `/Volumes/*/Blender.app`).
+- macOS: `/Applications` and `~/Applications`.
 - Windows: `Program Files\Blender Foundation\Blender *\blender.exe` (newest version first), and Steam's Blender.
 - Linux: `/snap/bin/blender`, `/usr/local/bin/blender`, `/opt/blender*/blender`, `~/blender*/blender`, `~/Applications/blender*/blender`.
 

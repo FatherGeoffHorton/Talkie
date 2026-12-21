@@ -463,6 +463,10 @@ function prepare(data) {
       lineIdx++;
     }
   }
+  // A shot chosen before anything happens (a line, pause or group gesture) is the opening shot:
+  // it starts on the first frame instead of after the lead-in. With none, the movie opens WIDE.
+  const first = data.timeline.find(e => e.type !== 'camera');
+  for (const sh of shots.slice(1)) if (first && sh.start <= first.start) sh.start = 0;
   movie = { ...data, lines, shots };
   return movie;
 }

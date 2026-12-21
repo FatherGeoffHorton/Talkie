@@ -688,6 +688,11 @@ for e in PLAN["timeline"]:
             if cur["shot"] == "OVER" and e["who"] != cur["target"] and cur.get("other") != e["who"]:
                 shots.append({**cur, "start": e["start"], "other": e["who"]})
         line_idx += 1
+# A shot chosen before anything happens (a line, pause or group gesture) is the opening shot:
+# it starts on the first frame instead of after the lead-in. With none, the movie opens WIDE.
+first = next((e["start"] for e in PLAN["timeline"] if e["type"] != "camera"), None)
+for sh in shots[1:]:
+    if first is not None and sh["start"] <= first: sh["start"] = 0
 
 
 def head_pos(ch): return ch.pos + v3(0, 1.72, 0)
