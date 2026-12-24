@@ -256,6 +256,17 @@ Ruth: [thumbsup Gary, Pam] Done.
 \item On a line of its own, a gesture needs names. \cd{[bow]} alone is an error.
 \end{itemize}
 
+\section{Who the speaker looks at}
+\begin{code}
+\begin{Verbatim}[fontsize=\small]
+Gary: [LOOK Sam] Is it? [LOOK Pam] Well?
+\end{Verbatim}
+\end{code}
+\begin{itemize}
+\item Without it, speakers look at whoever else spoke last.
+\item Works anywhere in a line, and lasts until the speaker's turn ends. \cd{AUTO} and a plain \cd{[OVER]} follow it.
+\end{itemize}
+
 \columnbreak
 
 \section{Camera shots}
@@ -272,7 +283,7 @@ Ruth: [thumbsup Gary, Pam] Done.
 \item On a line of its own, a shot starts with the next line of dialogue. Inside a line, it starts at that point. It lasts until the next shot.
 \item Movies open \cd{WIDE}. A shot before the first line opens the movie instead.
 \item \textbf{No name:} \cd{CLOSEUP} and \cd{LOW} mean the speaker, or on a line of their own, the next speaker. \cd{OVER} means over the shoulder of whoever the speaker is talking to.
-\item \textbf{Talking to} means the last other person who spoke, or failing that the next. Name someone to override it: \cd{[OVER Sam]}.
+\item \textbf{Talking to} means the last other person who spoke, or failing that the next. To override it, use \cd{[LOOK Sam]} or \cd{[OVER Sam]}.
 \item \textbf{AUTO} uses a two-shot on the 1st line and every 5th; on other even lines with a new speaker, \cd{OVER} the previous speaker; otherwise a close-up of the speaker.
 \end{itemize}
 

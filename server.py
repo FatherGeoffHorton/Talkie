@@ -161,10 +161,16 @@ def gesture_who(text):
     return None
 
 
+def look_of(text):
+    """"Pam" for "look Pam" or "look at Pam" ("" if no name is given); None if it isn't a LOOK."""
+    m = re.fullmatch(r"looks?(?:\s+at)?(?:\s+(.*))?", text.strip(), re.I)
+    return (m.group(1) or "").strip() if m else None
+
+
 def parse_dialogue(who, said, n):
     """One line of dialogue. [Camera] and [gesture] (or (gesture)) markers may sit anywhere;
     they take effect at that point in the line. Other (stage directions) aren't spoken."""
-    spoken, gestures, cuts, pos = "", [], [], 0
+    spoken, gestures, cuts, looks = "", [], [], []
     for m in re.finditer(r"\[([^\]]*)\]|\(([^)]*)\)|([^\[(]+|[\[(])", said):
         if m.group(3) is not None:
             spoken += m.group(3)
@@ -185,14 +191,19 @@ def parse_dialogue(who, said, n):
         if cam:
             cuts.append({"shot": cam[0], "target": cam[1], "pos": at})
             continue
+        look = look_of(inner)
+        if look is not None:
+            looks.append({"to": look, "pos": at, "line": n})
+            continue
         if inner.strip().upper().startswith("PAUSE"):
             raise ValueError(f"Line {n}: put [PAUSE] on a line of its own.")
         raise ValueError(f"Line {n}: '[{inner}]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, "
-                         "CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: " + ", ".join(sorted(GESTURES - {"none"})))
+                         "CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: " + ", ".join(sorted(GESTURES - {"none"}))
+                         + ". Or LOOK and a name, for who the speaker looks at.")
     text = " ".join(spoken.split())
     if not text:
         raise ValueError(f"Line {n}: {who} has nothing to say.")
-    return {"type": "line", "who": who, "text": text, "gestures": gestures, "cuts": cuts}
+    return {"type": "line", "who": who, "text": text, "gestures": gestures, "cuts": cuts, "looks": looks}
 
 
 def standalone(line, n):
@@ -216,6 +227,8 @@ def standalone(line, n):
         if gw:
             raise ValueError(f"Line {n}: say who does it, e.g.  [{inner} ALL]  or  [{inner} Pam],"
                              f"  or put it inside a line:  Pam: [{inner}] Hello.")
+        if look_of(inner) is not None:
+            raise ValueError(f"Line {n}: put [{inner}] inside the speaker's line, e.g.  Pam: [LOOK Gary] Hello.")
         raise ValueError(f"Line {n}: unknown camera '{inner}'")
     return {"type": "camera", "shot": cam[0], "target": cam[1]}
 
@@ -407,6 +420,33 @@ def apply_env(env):
     return notes
 
 
+def resolve_looks(events, names):
+    """Turn the names in [LOOK Pam] into cast names. A speaker who carries on in the next line
+    keeps looking at the same person: that line gets "carry"."""
+    by_lower = {x.lower(): x for x in names}
+    prev = None
+    for e in (e for e in events if e["type"] == "line"):
+        for k in e["looks"]:
+            to = by_lower.get(k["to"].lower())
+            if not to:
+                what = f"[LOOK {k['to']}] names someone who isn't in the cast" if k["to"] else \
+                    "[LOOK] needs a name, e.g. [LOOK " + next((x for x in names if x != e["who"]), names[0]) + "]"
+                raise ValueError(f"Line {k['line']}: {what}. The cast is: {', '.join(names)}.")
+            if to == e["who"]:
+                raise ValueError(f"Line {k['line']}: {to} can't look at {to}. Name another character.")
+            k["to"] = to
+        if prev and prev["who"] == e["who"]:
+            e["carry"] = prev["looks"][-1]["to"] if prev["looks"] else prev["carry"]
+        else:
+            e["carry"] = None
+        prev = e
+
+
+def looking_at(line, pos=0):
+    """Who [LOOK] has the speaker looking at, at text position `pos` of a line; None if it doesn't say."""
+    return next((k["to"] for k in reversed(line["looks"]) if k["pos"] <= pos), line["carry"])
+
+
 def fill_targets(events, names):
     """Shots that need a character but name none get one from the dialogue around them."""
     lines = [i for i, e in enumerate(events) if e["type"] == "line"]
@@ -430,7 +470,8 @@ def fill_targets(events, names):
             elif s["shot"] in ("CLOSE", "LOW", "OVER"):
                 who = e["who"] if e["type"] == "line" else speaker_after(i)
                 if who and s["shot"] == "OVER":
-                    who = listener_near(i, who)
+                    line = e if e["type"] == "line" else next(events[j] for j in lines if j >= i)
+                    who = looking_at(line, s.get("pos", 0)) or listener_near(i, who)
                 s["target"] = who or names[0]
 
 
@@ -472,6 +513,7 @@ def parse_script(text):
         raise ValueError("Talkies handles up to 4 characters.")
     if not characters:
         raise ValueError("The script has no characters.")
+    resolve_looks(events, [c["name"] for c in characters])
     fill_targets(events, [c["name"] for c in characters])
     resolve_doers(events, [c["name"] for c in characters])
     out = []  # a cut at the very start of a line is an ordinary shot before it
@@ -538,16 +580,22 @@ def marker_time(samples, text, pos):
 
 
 def mark_addressees(timeline):
-    """A line shot OVER someone else's shoulder is spoken to them: give it "to", so the speaker
-    looks at them. The OVER shot can already be running when the line starts, or begin in it."""
+    """Give a line "to", who the speaker looks at when it starts, if the script shows it. In order:
+    [LOOK Name] at the start of the line; an OVER shot beginning with or during the line, which is
+    spoken to the person whose shoulder it is; whoever [LOOK] had them looking at in their previous
+    line, if they're carrying on; an OVER shot already running. [LOOK]s later in the line are in "looks"."""
     cams = [e for e in timeline if e["type"] == "camera"]
     for L in (e for e in timeline if e["type"] == "line"):
+        def over(shots):  # the latest OVER wins
+            return next((c["target"] for c in reversed(shots)
+                         if c["shot"] == "OVER" and c["target"] and c["target"] != L["who"]), None)
         running = [c for c in cams if c["start"] <= L["start"]][-1:]
-        within = [c for c in cams if L["start"] < c["start"] < L["end"]]
-        for c in reversed(running + within):  # the latest OVER in the line wins
-            if c["shot"] == "OVER" and c["target"] and c["target"] != L["who"]:
-                L["to"] = c["target"]
-                break
+        fresh = [c for c in running if c["start"] == L["start"]] + \
+                [c for c in cams if L["start"] < c["start"] < L["end"]]
+        carry = L.pop("carry", None)
+        to = L.get("to") or over(fresh) or carry or over(running)
+        if to:
+            L["to"] = to
 
 
 def build(script_text, style=None, resolution=None):
@@ -587,7 +635,12 @@ def build(script_text, style=None, resolution=None):
             for g in ev["gestures"]:
                 at = round(t + marker_time(audio, ev["text"], g["pos"]), 3)
                 actions += [{"who": w, "name": g["name"], "start": at} for w in g["who"]]
-            line = {k: v for k, v in ev.items() if k not in ("cuts", "gestures", "gesture")}
+            line = {k: v for k, v in ev.items() if k not in ("cuts", "gestures", "gesture", "looks")}
+            first = [k["to"] for k in ev["looks"] if k["pos"] == 0]  # [LOOK Pam] at the start of the line
+            if first:
+                line["to"] = first[-1]
+            line["looks"] = [{"to": k["to"], "start": round(t + marker_time(audio, ev["text"], k["pos"]), 3)}
+                             for k in ev["looks"] if k["pos"] > 0]
             timeline.append({**line, "start": round(t, 3), "end": round(t + dur, 3), "mouth": mo, "wide": mw})
             for c in ev["cuts"]:  # camera changes partway through the line
                 timeline.append({"type": "camera", "shot": c["shot"], "target": c["target"],

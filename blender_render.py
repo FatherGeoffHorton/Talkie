@@ -696,7 +696,8 @@ for e in PLAN["timeline"]:
             k = auto_count; auto_count += 1
             prev = lines[line_idx - 1]["who"] if line_idx > 0 else None
             if k == 0 or (k % 5 == 4 and len(names) > 1): s = {"shot": "TWO", "target": ""}
-            elif prev and prev != e["who"] and k % 2 == 1: s = {"shot": "OVER", "target": prev, "other": e["who"]}
+            elif prev and prev != e["who"] and k % 2 == 1:  # over whoever they're talking to
+                s = {"shot": "OVER", "target": e["to"] if e.get("to") in cast else prev, "other": e["who"]}
             else: s = {"shot": "CLOSE", "target": e["who"]}
             shots.append({"start": e["start"], **s})
         else:
@@ -786,7 +787,7 @@ def pose_at(t):
             if idx < 0 or idx >= len(lines): return None
             L = lines[idx]
             if L["who"] != name: return L["who"]
-            if L.get("to") in cast: return L["to"]  # an OVER shot shows who they're talking to
+            if L.get("to") in cast: return L["to"]  # from [LOOK], or an OVER shot
             for j in range(idx - 1, -1, -1):
                 if lines[j]["who"] != name: return lines[j]["who"]
             for j in range(idx + 1, len(lines)):
@@ -798,8 +799,16 @@ def pose_at(t):
             d = cast[who].pos - ch.pos
             return clamp(math.atan2(d.x, d.z + 0.0001) - ch.roty, -1.2, 1.2) * 0.35
 
-        y_now, y_prev = yaw_to(look_target(cur_idx)), yaw_to(look_target(cur_idx - 1))
-        turn = smooth((t - cur["start"]) / 0.45) if cur else 1
+        def looks_in(idx):  # [LOOK]s partway through a line this character speaks
+            return lines[idx].get("looks", []) if 0 <= idx < len(lines) and lines[idx]["who"] == name else []
+
+        before = looks_in(cur_idx - 1)
+        was, now = before[-1]["to"] if before else look_target(cur_idx - 1), look_target(cur_idx)
+        since = cur["start"] if cur else 0
+        for k in looks_in(cur_idx):
+            if k["start"] <= t: was, now, since = now, k["to"], k["start"]
+        y_now, y_prev = yaw_to(now), yaw_to(was)
+        turn = smooth((t - since) / 0.45) if cur else 1
         head_y = lerp(y_prev, y_now, turn)
         head_x = head_z = torso_x = lift = brow_up = thumb = away = eyes_down = mouth_open = squint = 0.0
         torso_y = head_y * 0.25

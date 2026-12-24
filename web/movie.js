@@ -453,7 +453,7 @@ function prepare(data) {
         const prev = lineIdx > 0 ? lines[lineIdx - 1].who : null;
         let s;
         if (k === 0 || (k % 5 === 4 && names.length > 1)) s = { shot: 'TWO', target: '' };
-        else if (prev && prev !== e.who && k % 2 === 1) s = { shot: 'OVER', target: prev, other: e.who };
+        else if (prev && prev !== e.who && k % 2 === 1) s = { shot: 'OVER', target: cast[e.to] ? e.to : prev, other: e.who };  // over whoever they're talking to
         else s = { shot: 'CLOSE', target: e.who };
         shots.push({ start: e.start, ...s });
       } else {
@@ -545,7 +545,7 @@ function renderAt(t) {
       const L = lines[idx];
       if (!L) return null;
       if (L.who !== name) return L.who;
-      if (L.to && cast[L.to]) return L.to; // an OVER shot shows who they're talking to
+      if (L.to && cast[L.to]) return L.to; // from [LOOK], or an OVER shot
       for (let j = idx - 1; j >= 0; j--) if (lines[j].who !== name) return lines[j].who;
       for (let j = idx + 1; j < lines.length; j++) if (lines[j].who !== name) return lines[j].who;
       return null;
@@ -555,9 +555,15 @@ function renderAt(t) {
       const d = cast[who].root.position.clone().sub(ch.root.position);
       return clamp(Math.atan2(d.x, d.z + 0.0001) - ch.root.rotation.y, -1.2, 1.2) * 0.35;
     };
-    const yNow = yawTo(lookTarget(curIdx)), yPrev = yawTo(lookTarget(curIdx - 1));
+    // [LOOK]s partway through a line this character speaks
+    const looksIn = (idx) => (lines[idx] && lines[idx].who === name && lines[idx].looks) || [];
+    const before = looksIn(curIdx - 1);
+    let was = before.length ? before[before.length - 1].to : lookTarget(curIdx - 1), now = lookTarget(curIdx);
+    let since = cur ? cur.start : 0;
+    for (const k of looksIn(curIdx)) if (k.start <= t) { was = now; now = k.to; since = k.start; }
+    const yNow = yawTo(now), yPrev = yawTo(was);
     const eyeDir = (t2) => clamp(t2 * 2.2, -1, 1);
-    const turn = cur ? smooth((t - cur.start) / 0.45) : 1;
+    const turn = cur ? smooth((t - since) / 0.45) : 1;
     let headY = lerp(yPrev, yNow, turn), headX = 0, headZ = 0, torsoY = headY * 0.25, torsoX = 0, lift = 0, browUp = 0, thumb = 0, away = 0, eyesDown = 0, mouthOpen = 0, squint = 0;
 
     // ---- mouth

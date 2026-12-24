@@ -349,7 +349,7 @@ Name: [gesture] Words, [CAMERA SHOT] more words [gesture] and more.
 
 - The name comes first, then a colon. The name must match the name in a `[CHARACTER]` block.
 - Everything after the colon is spoken, except what's in brackets, in parentheses, or after a comment marker.
-- **Square brackets** hold a gesture or a camera shot, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
+- **Square brackets** hold a gesture, a camera shot or a `[LOOK Name]`, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
 - **Parentheses** can also hold a gesture. Anything else in parentheses is ignored.
 - Each dialogue line is spoken separately, with a short gap between lines. To keep talking with the same character, write the name again on the next line.
 
@@ -425,18 +425,18 @@ Pam: You're late.
 - Inside a line, `[CLOSEUP]` and `[LOW]` mean the speaker, and `[OVER]` means over the shoulder of whoever the speaker is talking to.
 - On its own line, `[CLOSEUP]` and `[LOW]` mean whoever speaks next, and `[OVER]` means over the shoulder of whoever they're talking to.
 
-**Who someone is talking to.** Talkies doesn't know who a line is addressed to, so it guesses from who has been speaking. It picks the first of these that exists:
+**Who someone is talking to.** If the line says `[LOOK Name]`, it's that person (see [Who the speaker looks at](#who-the-speaker-looks-at)). Otherwise Talkies guesses from who has been speaking. It picks the first of these that exists:
 1. The last person other than the speaker who spoke before this point in the script.
 2. Otherwise (near the start, before anyone else has spoken), the next person other than the speaker who speaks after it.
 3. Otherwise (the speaker is the only one with lines), the first other character in the cast, in the order they're listed.
 
-So in a conversation between Gary and Pam, Gary is talking to Pam and Pam to Gary. With three or more characters the guess can be wrong. For example, if Pam answers Gary and then turns to Sam, the guess is still Gary. When that happens, name the character: `[OVER Sam]`.
+So in a conversation between Gary and Pam, Gary is talking to Pam and Pam to Gary. With three or more characters the guess can be wrong. For example, if Pam answers Gary and then turns to Sam, the guess is still Gary. When that happens, say who it is: `[LOOK Sam]`, or `[OVER Sam]` for a shot over Sam's shoulder.
 
 **OVER in detail.** `[OVER Pam]` looks past Pam toward the next character, other than Pam, who speaks. When someone else starts talking during the shot, the camera turns to them, still from behind Pam. If other characters stand between Pam and the speaker, the camera swings wider and higher so it can see past them; Pam may then be out of the picture.
 
 **AUTO in detail.** After `[AUTO]`, every line gets its own shot. The rules, counting lines from the AUTO:
 - The 1st line, and every 5th line after it (5th, 10th, …), is a `TWO SHOT`.
-- On other even-numbered lines, when the speaker has changed, the shot is `OVER` the previous speaker's shoulder, looking at the new one.
+- On other even-numbered lines, when the speaker has changed, the shot is `OVER` the previous speaker's shoulder, looking at the new one. If the line starts with a `[LOOK Name]`, it's over that person's shoulder instead.
 - Otherwise the shot is a `CLOSEUP` on whoever is talking.
 
 AUTO stays on until the next camera shot.
@@ -476,12 +476,31 @@ The script's timing comes from the voices themselves:
 
 To slow a conversation down, use `[PAUSE]`, a lower `Speed`, or commas and periods in the text.
 
+### Who the speaker looks at
+
+Unless you say otherwise, a speaker looks at whoever else spoke last. With three or more characters that's often the wrong person. To choose, put `[LOOK Name]` in the line:
+
+```
+Al: We have a question for you.
+Bea: [LOOK Walt] Is it true? [LOOK Al] Or did you make it up?
+```
+
+Bea talks to Walt, then turns to Al partway through. Without the first `[LOOK]`, she would look at Al, because he spoke last.
+
+- At the start of a line, `[LOOK]` sets who the speaker looks at from the first word. Later in the line, the speaker turns at that point.
+- It lasts to the end of the line. If the same character also speaks the next line, they keep looking at the same person.
+- `[LOOK AT Walt]` means the same thing.
+- It only affects the speaker; everyone else looks at whoever is speaking. It has to be inside a dialogue line, in square brackets, and name one other character.
+- The camera follows it: `[OVER]` without a name, and `[AUTO]`'s over-the-shoulder shots, go over the shoulder of the person being looked at.
+
+`[OVER Walt]` also makes the speaker look at Walt. If a line has both, `[LOOK]` decides where the speaker looks.
+
 ### What the characters do on their own
 
 You don't need to direct these; they happen automatically:
 
 - **Mouths** open and close with the loudness of the voice, and widen or narrow with the brightness of the sound ("ee" versus "oh").
-- **Looking:** whoever is listening turns their head and eyes toward the speaker. The speaker looks at whoever spoke to them last, unless the line is shot `OVER` someone else's shoulder: then the speaker looks at that person. So `Packy: [OVER Barry] We won.` has Packy look at Barry, whoever spoke last. Heads turn smoothly at the start of each line.
+- **Looking:** whoever is listening turns their head and eyes toward the speaker. The speaker looks at whoever else spoke last, unless you choose someone with [`[LOOK Name]`](#who-the-speaker-looks-at) or the line is shot `OVER` someone else's shoulder: then the speaker looks at that person. So `Packy: [OVER Barry] We won.` has Packy look at Barry, whoever spoke last. Heads turn smoothly at the start of each line.
 - **Talking hands:** while speaking, the right forearm moves in time with the words.
 - **Idle motion:** everyone breathes, sways slightly and blinks every few seconds, each on their own rhythm.
 - **Eyebrows** lift slightly on loud syllables, and more during `shrug`, `armsup`, `thumbsup` and `laugh`. Under a cap, they stop just below the brim.
@@ -499,7 +518,7 @@ Script problem: Line 11: Sex should be M or F, not 'X'
 Script problem: Line 12: Hat should be one of none, cap, top, bow, beanie; not 'Y'
 Script problem: Line 13: [CHARACTER] has no setting 'Eyes'. Settings: Hair, Hat, Name, Outfit, OutfitColor, Sex, Skin, Speed, Voice
 Script problem: Line 25: Bo has no [CHARACTER] section.
-Script problem: Line 27: '[dance]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: armsup, bow, facepalm, laugh, nod, point, sad, shake, shrug, think, thumbsup, wave
+Script problem: Line 27: '[dance]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: armsup, bow, facepalm, laugh, nod, point, sad, shake, shrug, think, thumbsup, wave. Or LOOK and a name, for who the speaker looks at.
 Script problem: Line 30: a gesture goes inside a character's line, e.g.  Pam: [wave] Hello.
 Script problem: Line 31: PAUSE needs a number of seconds
 ```
