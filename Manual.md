@@ -233,7 +233,7 @@ Style = normal
 
 | Setting | Values | Default | Meaning |
 |---|---|---|---|
-| `Title` | Any text | `Untitled` | Names the movie, and the output file (`movies/The_Spec_20261218-173000.mp4`). Characters other than letters, digits, spaces, `-` and `_` are dropped from the file name. |
+| `Title` | Any text | `Untitled` | Names the movie, and the output file (`movies/The_Spec.mp4`). Characters other than letters, digits, spaces, `-` and `_` are dropped from the file name. |
 | `Setting` | `room`, `park`, `lab`, `beach` | `room` | The background; see below. |
 | `Style` | `normal`, `toon` | `normal` | How the movie is drawn; see below. |
 | `Resolution` | `240p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `4K`, or a size such as `640x360` | `720p` | The picture size; see below. |
@@ -584,7 +584,8 @@ python3 talkies.py --voices
 | Option | Meaning |
 |---|---|
 | `SCRIPT` | The screenplay text file |
-| `-o FILE`, `--output FILE` | Where to write the MP4. Folders are created if needed. Default: `movies/<Title>_<date-time>.mp4` next to `talkies.py` |
+| `-o FILE`, `--output FILE` | Where to write the MP4. Folders are created if needed. Default: `movies/<Title>.mp4` next to `talkies.py` |
+| `--overwrite` | If the movie already exists, replace it without asking |
 | `--open` | Play the movie when it's done, in the system's default video player |
 | `--style normal`, `--style toon` | The look of the movie. Overrides the script's [Style](#setup-1). |
 | `--resolution SIZE` | The picture size: `240p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `4K`, or a size such as `640x360`. Overrides the script's [Resolution](#setup-1). |
@@ -594,6 +595,14 @@ python3 talkies.py --voices
 | `--voices` | List the speech engine and voices on this computer, then exit |
 | `--timeout SECONDS` | Give up if drawing takes longer than this. Default 3600 (one hour). |
 | `-h`, `--help` | Show the options |
+
+**If the movie already exists,** Talkies asks before doing anything else:
+
+```
+movies/The_Spec.mp4 already exists. Replace it? [y/N]
+```
+
+Type `y` to replace it. Anything else, or just Enter, stops without changing anything. To keep both movies, change the script's `Title` or choose another file name with `-o`. The old movie stays in place until the new one is finished, so cancelling partway doesn't lose it. When Talkies runs where nobody can answer, such as from another program, it stops with an error instead of asking, unless you add `--overwrite`.
 
 While it works, Talkies shows a progress bar with frames per second and an estimate of the time left. Press Ctrl+C to cancel.
 
@@ -665,7 +674,7 @@ Both draw the same set, characters, gestures and camera shots. The Blender versi
 
 ## The live previewer
 
-`python3 server.py` starts a small web page at http://localhost:8765. There you can type a script, press **Preview** to watch it instantly with sound, and **Make MP4** to save it with the browser renderer. It's handy for working out timing and camera shots before a full Blender render.
+`python3 server.py` starts a small web page at http://localhost:8765. There you can type a script, press **Preview** to watch it instantly with sound, and **Make MP4** to save it with the browser renderer. It asks first if a movie with that title already exists. It's handy for working out timing and camera shots before a full Blender render.
 
 ---
 

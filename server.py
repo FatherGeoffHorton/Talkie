@@ -17,7 +17,6 @@ import os
 import re
 import subprocess
 import sys
-import time
 import uuid
 import wave
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -668,22 +667,35 @@ def build(script_text, style=None, resolution=None):
     return result
 
 
+def movie_path(title):
+    """Where a movie with this title is saved unless told otherwise: movies/The_Spec.mp4"""
+    safe = re.sub(r"[^\w\- ]", "", title).strip().replace(" ", "_") or "movie"
+    return os.path.join(MOVIES, safe + ".mp4")
+
+
 def finish(job, frames, out=None):
+    """Join a job's frames and sound into an MP4, replacing any file already there
+    (whoever starts the job asks about that first)."""
     jd = os.path.join(JOBS, job)
     with open(os.path.join(jd, "plan.json")) as f:
         plan = json.load(f)
-    safe = re.sub(r"[^\w\- ]", "", plan["title"]).strip().replace(" ", "_") or "movie"
     os.makedirs(MOVIES, exist_ok=True)
-    if not out:
-        out = os.path.join(MOVIES, f"{safe}_{time.strftime('%Y%m%d-%H%M%S')}.mp4")
+    out = out or movie_path(plan["title"])
+    new = os.path.splitext(out)[0] + ".new.mp4"  # the old movie stays until the new one is complete
     cmd = [FFMPEG, "-y", "-loglevel", "error", "-framerate", str(FPS),
            "-i", os.path.join(jd, "f%05d.jpg"), "-i", os.path.join(jd, "full.wav"),
            "-frames:v", str(frames),
            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium",
-           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest", out]
+           "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest", new]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
+        if os.path.exists(new):
+            os.unlink(new)
         raise ValueError("ffmpeg failed: " + r.stderr[-500:])
+    try:
+        os.replace(new, out)
+    except OSError as e:  # e.g. on Windows, the old movie is open in a player
+        raise ValueError(f"couldn't replace {out} ({e.strerror}). The new movie is saved as {new}")
     for name in os.listdir(jd):  # frames are no longer needed
         if name.endswith(".jpg"):
             os.unlink(os.path.join(jd, name))
@@ -724,7 +736,11 @@ class Handler(SimpleHTTPRequestHandler):
         return super().translate_path(path)
 
     def do_GET(self):
-        if urlparse(self.path).path == "/api/voices":
+        u = urlparse(self.path)
+        if u.path == "/api/exists":  # would saving this title replace a movie?
+            path = movie_path(parse_qs(u.query).get("title", [""])[0])
+            return self.send_json({"exists": os.path.exists(path), "name": os.path.basename(path)})
+        if u.path == "/api/voices":
             return self.send_json(list_voices())
         return super().do_GET()
 

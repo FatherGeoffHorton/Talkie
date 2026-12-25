@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """Talkies: turn a screenplay text file into an animated MP4.
 
-    python3 talkies.py script.txt                 # writes movies/<Title>_<time>.mp4
+    python3 talkies.py script.txt                 # writes movies/<Title>.mp4
     python3 talkies.py script.txt -o spec.mp4     # choose the output file
     python3 talkies.py script.txt --open          # play it when done
     python3 talkies.py script.txt --draft         # quicker, rougher Blender render
@@ -214,11 +214,31 @@ def render_browser(browser, plan, args, out):
     return result.get("error"), result.get("path")
 
 
+def check_overwrite(path):
+    """If the movie already exists, ask before replacing it; exit if the answer isn't yes."""
+    if os.path.isdir(path):
+        sys.exit(f"{path} is a folder. Give -o a file name, such as {os.path.join(path, 'movie.mp4')}")
+    if not os.path.exists(path):
+        return
+    how = "To keep both, change the Title or use -o to choose another file name."
+    if not sys.stdin.isatty():  # nobody to ask
+        sys.exit(f"{path} already exists. {how} To replace it, add --overwrite.")
+    print(f"{path} already exists. Replace it? [y/N] ", end="", file=sys.stderr, flush=True)
+    try:
+        answer = input()
+    except (EOFError, KeyboardInterrupt):
+        print(file=sys.stderr)
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        sys.exit("Stopped; nothing was changed. " + how)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Turn a screenplay into an animated MP4.")
     ap.add_argument("script", nargs="?", help="screenplay text file")
     ap.add_argument("--voices", action="store_true", help="list the voices on this computer and exit")
-    ap.add_argument("-o", "--output", help="MP4 file to write (default: movies/<Title>_<time>.mp4)")
+    ap.add_argument("-o", "--output", help="MP4 file to write (default: movies/<Title>.mp4)")
+    ap.add_argument("--overwrite", action="store_true", help="replace the movie if it already exists, without asking")
     ap.add_argument("--open", action="store_true", help="open the movie when finished")
     ap.add_argument("--style", choices=["normal", "toon"], help="look of the movie; overrides the script's STYLE line")
     ap.add_argument("--resolution", metavar="SIZE",
@@ -248,9 +268,13 @@ def main():
     with open(args.script, encoding="utf-8") as f:
         text = f.read()
     try:  # the script's [SETUP] may say where Blender or the browser is
-        server.apply_env(server.parse_script(text)["env"])
+        script = server.parse_script(text)
+        server.apply_env(script["env"])
     except ValueError as e:
         sys.exit(f"Script problem: {e}")
+    out = os.path.abspath(args.output) if args.output else server.movie_path(script["title"])
+    if os.path.isdir(out) or not args.overwrite:
+        check_overwrite(out)
 
     blender = None if args.browser else find_blender()
     browser = find_browser() if (args.browser or not blender) else None
@@ -273,12 +297,12 @@ def main():
     print(f"Drawing with {'Blender' if blender else browser_name(browser)}"
           f"{' (cartoon style)' if plan['style'] == 'toon' else ''}...", file=sys.stderr)
 
-    out = os.path.abspath(args.output) if args.output else None
-    if out:
-        os.makedirs(os.path.dirname(out), exist_ok=True)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     try:
         err, path = (render_blender(blender, plan, args, out) if blender
                      else render_browser(browser, plan, args, out))
+    except ValueError as e:  # the MP4 couldn't be made
+        err, path = str(e), None
     finally:
         shutil.rmtree(os.path.join(server.JOBS, plan["job"]), ignore_errors=True)
     if err:

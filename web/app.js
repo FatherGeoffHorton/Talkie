@@ -99,12 +99,17 @@ async function exportMp4() {
   busy = true; ['preview', 'export'].forEach(id => ($(id).disabled = true));
   try {
     await ensureBuilt();
+    const old = await (await fetch('/api/exists?title=' + encodeURIComponent(movie.title))).json();
+    if (old.exists && !confirm(`${old.name} already exists. Replace it?`)) {
+      setStatus('Not saved. To keep both movies, change the Title.');
+      return;
+    }
     const out = await exportMovie(movie, (n, frames) => {
       if (n % 6 === 0) { setStatus(`Drawing frame ${n + 1} of ${frames}…`); bar.style.width = (100 * n / frames) + '%'; }
     });
     bar.style.width = '100%';
     setStatus('Saved: ' + out.path);
-    $('result').innerHTML = `<a href="${out.url}" download>Download ${out.url.split('/').pop()}</a><video src="${out.url}" controls></video>`;
+    $('result').innerHTML = `<a href="${out.url}" download>Download ${out.url.split('/').pop()}</a><video src="${out.url}?${Date.now()}" controls></video>`;
   } catch (e) {
     setStatus(e.message, true);
   } finally {
