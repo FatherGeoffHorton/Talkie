@@ -11,9 +11,7 @@ __pycache__/
 Thumbs.db
 .claude/
 
-# Personal scripts and notes, not part of the project
-Intro.txt
-MyIntro.txt
-WindowsIntro.txt
-BadFeeling.txt
-lingo.txt
+# Personal scripts and notes, not part of the project: every .txt file...
+*.txt
+# ...except these. To let another one through, add a line like  !name.txt  below.
+!examples/*.txt
