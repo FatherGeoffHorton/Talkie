@@ -182,7 +182,7 @@ function sideWalls(g, wallM, baseM, stripeM) {
   }
 }
 
-// ---- computer lab (kept in step with build_lab() in blender_render.py)
+// ---- computer lab
 let seed = 12345;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const basicMat = (color) => new THREE.MeshBasicMaterial({ color });

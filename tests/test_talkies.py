@@ -122,6 +122,11 @@ class Parsing(Case):
             with self.subTest(script):
                 self.fails(HEAD + script + "\n", *parts)
 
+    def test_old_blender_setting_is_only_a_note(self):
+        p = server.parse_script('[SETUP]\nTALKIES_BLENDER = "E:\\Blender\\blender.exe"\n' + CAST + "[SCRIPT]\nAl: Hi.\n")
+        self.assertIn("Line 2", p["notes"][0])
+        self.assertEqual(p["env"], {})
+
     def test_bad_settings(self):
         end = "\n[SCRIPT]\nAl: Hi.\n"
         for script, *parts in [
@@ -240,7 +245,7 @@ class CommandLine(Case):
         script, movie = os.path.join(self.dir, "s.txt"), os.path.join(self.dir, "m.mp4")
         with open(script, "w") as f:
             f.write(HEAD + "Al: Hi.\n")
-        argv = ["talkies.py", script, "--browser", "--resolution", "240p", "-o", movie]
+        argv = ["talkies.py", script, "--resolution", "240p", "-o", movie]
         with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()), \
                 contextlib.redirect_stdout(io.StringIO()):
             talkies.main()

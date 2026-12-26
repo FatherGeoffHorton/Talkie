@@ -40,7 +40,7 @@ SETS = ["room", "park", "lab", "beach"]
 STYLES = ["normal", "toon"]
 STYLE_ALIASES = {"cartoon": "toon", "cel": "toon", "celshaded": "toon", "3d": "normal", "default": "normal"}
 SET_ALIASES = {"livingroom": "room", "computerlab": "lab", "seaside": "beach"}
-# Gestures and how long each lasts, in seconds. The renderers get these lengths from the plan.
+# Gestures and how long each lasts, in seconds. web/movie.js gets these lengths from the plan.
 GESTURE_LEN = {"wave": 1.6, "point": 1.4, "shrug": 1.3, "nod": 1.1, "shake": 1.2, "facepalm": 2.0, "armsup": 1.6,
                "think": 2.2, "thumbsup": 1.8, "sad": 2.4, "bow": 1.8, "laugh": 2.0}
 GESTURES = set(GESTURE_LEN) | {"none"}
@@ -69,8 +69,7 @@ HATS = ["none", "cap", "top", "bow", "beanie"]
 OUTFITS = ["normal", "robes"]
 SECTIONS = ("SETUP", "CHARACTER", "SCRIPT")
 # Settings that [SETUP] may give in place of environment variables
-ENV_KEYS = {"talkiesblender": "TALKIES_BLENDER", "blender": "TALKIES_BLENDER",
-            "talkiesbrowser": "TALKIES_BROWSER", "browser": "TALKIES_BROWSER",
+ENV_KEYS = {"talkiesbrowser": "TALKIES_BROWSER", "browser": "TALKIES_BROWSER",
             "talkiestts": "TALKIES_TTS", "tts": "TALKIES_TTS",
             "talkiespiper": "TALKIES_PIPER", "piper": "TALKIES_PIPER"}
 TTS_ENGINES = {"say": "macOS", "sapi": "Windows", "espeak": None}
@@ -278,7 +277,7 @@ def make_character(o, i, line_of):
     color = o.get("outfitcolor")
     if color:
         color = color_value(color, STANDARD_COLORS, "outfit color", line_of("outfitcolor"))
-    extra = {}  # CapColor, BowColor: when not given, the renderers use the outfit color
+    extra = {}  # CapColor, BowColor: when not given, movie.js uses the outfit color
     for key, label in (("capcolor", "cap color"), ("bowcolor", "bow color")):
         if o.get(key):
             extra[key.replace("color", "_color")] = color_value(o[key], STANDARD_COLORS, label, line_of(key))
@@ -347,11 +346,15 @@ def parse_script_sections(lines):
             v = m.group(2).strip()
             if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
                 v = v[1:-1]
+            if section == "SETUP" and k in ("blender", "talkiesblender"):
+                setup.setdefault("notes", []).append(
+                    f"Line {n}: Talkies no longer uses Blender, so this setting is ignored. You can delete it.")
+                continue
             if k not in keys[section]:
                 raise ValueError(f"Line {n}: [{section}] has no setting '{m.group(1)}'. Settings: "
                                  + ", ".join(sorted({shown.get(x, x.title()) for x in keys[section]
                                                     if x not in ('set', 'color', 'rate', 'size') and x not in ENV_KEYS}
-                                                   | ({"TALKIES_BLENDER", "TALKIES_BROWSER", "TALKIES_TTS", "TALKIES_PIPER"}
+                                                   | ({"TALKIES_BROWSER", "TALKIES_TTS", "TALKIES_PIPER"}
                                                       if section == "SETUP" else set()), key=str.lower)))
             if section == "SETUP" and k in ENV_KEYS:
                 if ENV_KEYS[k] == "TALKIES_TTS" and v and v.lower() not in TTS_ENGINES:
@@ -397,7 +400,7 @@ def parse_script_sections(lines):
     if style not in STYLES:
         raise ValueError(f"Unknown style '{setup['style']}'. Try: " + ", ".join(STYLES))
     return (setup.get("title") or "Untitled", set_name, style, characters, events, setup.get("env", {}),
-            setup.get("resolution"))
+            setup.get("resolution"), setup.get("notes", []))
 
 
 def apply_env(env):
@@ -521,7 +524,7 @@ def parse_script(text):
         [SCRIPT]
         Pam: [wave] Hi! [CLOSEUP] Did you read it?
     """
-    title, set_name, style, characters, events, env, size = parse_script_sections(strip_comments(text))
+    title, set_name, style, characters, events, env, size, notes = parse_script_sections(strip_comments(text))
     if not any(e["type"] == "line" for e in events):
         raise ValueError("The script has no dialogue. Write lines like  Bob: Hello.")
     if len(characters) > 4:
@@ -539,7 +542,7 @@ def parse_script(text):
             e["cuts"] = [c for c in e["cuts"] if place(c) > (0, 0)]
         out.append(e)
     return {"title": title, "set": set_name, "style": style, "characters": characters, "events": out, "env": env,
-            "resolution": size}
+            "resolution": size, "notes": notes}
 
 
 # ---------------------------------------------------------------- audio
@@ -711,7 +714,7 @@ def build(script_text, style=None, resolution=None):
               "title": plan["title"], "set": plan["set"], "style": style or plan["style"],
               "characters": plan["characters"],
               "timeline": timeline, "actions": sorted(actions, key=lambda a: a["start"]),
-              "gesture_len": GESTURE_LEN, "warnings": env_notes + voices.warnings}
+              "gesture_len": GESTURE_LEN, "warnings": plan["notes"] + env_notes + voices.warnings}
     with open(os.path.join(jd, "plan.json"), "w") as f:
         json.dump(result, f)
     return result
