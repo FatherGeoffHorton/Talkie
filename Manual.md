@@ -340,7 +340,7 @@ The script has three kinds of line:
 |---|---|---|
 | Dialogue | `Name: words` | A character speaks |
 | Camera shot | `[SHOT]` or `[SHOT Name]` on its own line | Changes the camera from the next line of dialogue |
-| Pause | `[PAUSE seconds]` on its own line | Silence |
+| Pause | `[PAUSE seconds]` on its own line | Silence between lines. It can also go [inside a line](#pause). |
 
 Any other line is an error, and Talkies names the line number.
 
@@ -353,7 +353,7 @@ Name: [gesture] Words, [CAMERA SHOT] more words [gesture] and more.
 
 - The name comes first, then a colon. The name must match the name in a `[CHARACTER]` block.
 - Everything after the colon is spoken, except what's in brackets, in parentheses, or after a comment marker.
-- **Square brackets** hold a gesture, a camera shot or a `[LOOK Name]`, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
+- **Square brackets** hold a gesture, a camera shot, a `[LOOK Name]` or a `[PAUSE]`, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
 - **Parentheses** can also hold a gesture. Anything else in parentheses is ignored.
 - Each dialogue line is spoken separately, with a short gap between lines. To keep talking with the same character, write the name again on the next line.
 
@@ -453,7 +453,16 @@ AUTO stays on until the next camera shot.
 [PAUSE 1.5]
 ```
 
-On a line of its own: silence for that many seconds (0 to 30; decimals allowed). `[PAUSE]` alone means 1 second. Characters keep breathing and blinking during a pause, and the current shot continues. Use it for comic timing.
+Silence for that many seconds (0 to 30; decimals allowed). `[PAUSE]` alone means 1 second. Characters keep breathing and blinking during a pause, and the current shot continues. Use it for comic timing.
+
+On a line of its own, it's a silence between lines. Inside a line, the speaker stops talking, waits, then goes on:
+
+```
+Gary: Well, [PAUSE 1.5] I suppose so.
+```
+
+- The words on each side of the pause are spoken separately, so the pause falls exactly where you put it. The voice may sound as if it's ending a sentence just before it; a comma there helps.
+- Other markers happen before or after the pause, in the order you write them. `Well, [PAUSE 2] [CLOSEUP] I suppose so.` waits, then cuts to the close-up as Gary starts again. `Well, [CLOSEUP] [PAUSE 2] I suppose so.` cuts first, then waits.
 
 ### Comments
 
@@ -475,7 +484,7 @@ The script's timing comes from the voices themselves:
 | Before the first line | 0.7 s |
 | Each line | As long as the voice takes to say it |
 | Between lines | 0.3 s |
-| `[PAUSE n]` | n seconds |
+| `[PAUSE n]`, on its own line or inside one | n seconds |
 | After the last line | 1.2 s |
 
 To slow a conversation down, use `[PAUSE]`, a lower `Speed`, or commas and periods in the text.

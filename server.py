@@ -166,43 +166,58 @@ def look_of(text):
     return (m.group(1) or "").strip() if m else None
 
 
+def pause_of(text, n):
+    """Seconds for "pause 1.5" (1 if no number is given); None if it isn't a PAUSE."""
+    words = text.split()
+    if not words or words[0].upper() != "PAUSE":
+        return None
+    try:
+        secs = float(" ".join(words[1:]) or 1)
+    except ValueError:
+        raise ValueError(f"Line {n}: PAUSE needs a number of seconds")
+    return max(0.0, min(secs, 30))
+
+
 def parse_dialogue(who, said, n):
-    """One line of dialogue. [Camera] and [gesture] (or (gesture)) markers may sit anywhere;
-    they take effect at that point in the line. Other (stage directions) aren't spoken."""
-    spoken, gestures, cuts, looks = "", [], [], []
+    """One line of dialogue. [Camera], [gesture] (or (gesture)), [LOOK Name] and [PAUSE n] markers may
+    sit anywhere; they take effect at that point in the line. Other (stage directions) aren't spoken.
+    Each marker's place is "part", how many pauses come before it, and "pos", the characters spoken before it."""
+    spoken, gestures, cuts, looks, pauses = "", [], [], [], []
     for m in re.finditer(r"\[([^\]]*)\]|\(([^)]*)\)|([^\[(]+|[\[(])", said):
         if m.group(3) is not None:
             spoken += m.group(3)
             continue
         inner = m.group(1) if m.group(1) is not None else m.group(2)
-        at = len(" ".join(spoken.split()))
+        at = {"pos": len(" ".join(spoken.split())), "part": len(pauses)}
         g = gesture_of(inner)  # (wave) or [wave]: the speaker does it
         if g:
-            gestures.append({"name": g, "pos": at, "who": [who]})
+            gestures.append({"name": g, **at, "who": [who]})
             continue
         gw = gesture_who(inner) if m.group(1) is not None else None  # [bow ALL], [wave Gary Pam]
         if gw:
-            gestures.append({"name": gw[0], "pos": at, "who": gw[1], "line": n})
+            gestures.append({"name": gw[0], **at, "who": gw[1], "line": n})
             continue
         if m.group(1) is None:
             continue  # a stage direction in parentheses: not spoken
         cam = camera_of(inner)
         if cam:
-            cuts.append({"shot": cam[0], "target": cam[1], "pos": at})
+            cuts.append({"shot": cam[0], "target": cam[1], **at})
             continue
         look = look_of(inner)
         if look is not None:
-            looks.append({"to": look, "pos": at, "line": n})
+            looks.append({"to": look, **at, "line": n})
             continue
-        if inner.strip().upper().startswith("PAUSE"):
-            raise ValueError(f"Line {n}: put [PAUSE] on a line of its own.")
+        secs = pause_of(inner, n)
+        if secs is not None:
+            pauses.append({"secs": secs, "pos": at["pos"]})
+            continue
         raise ValueError(f"Line {n}: '[{inner}]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, "
                          "CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: " + ", ".join(sorted(GESTURES - {"none"}))
                          + ". Or LOOK and a name, for who the speaker looks at.")
     text = " ".join(spoken.split())
     if not text:
         raise ValueError(f"Line {n}: {who} has nothing to say.")
-    return {"type": "line", "who": who, "text": text, "gestures": gestures, "cuts": cuts, "looks": looks}
+    return {"type": "line", "who": who, "text": text, "gestures": gestures, "cuts": cuts, "looks": looks, "pauses": pauses}
 
 
 def standalone(line, n):
@@ -211,13 +226,9 @@ def standalone(line, n):
     if not m:
         return None
     inner = m.group(1).strip()
-    if inner.upper().split()[0] == "PAUSE":
-        arg = inner[5:].strip()
-        try:
-            secs = float(arg or 1)
-        except ValueError:
-            raise ValueError(f"Line {n}: PAUSE needs a number of seconds")
-        return {"type": "pause", "secs": max(0.0, min(secs, 30))}
+    secs = pause_of(inner, n)
+    if secs is not None:
+        return {"type": "pause", "secs": secs}
     cam = camera_of(inner)
     if not cam:
         gw = gesture_who(inner)
@@ -441,9 +452,14 @@ def resolve_looks(events, names):
         prev = e
 
 
-def looking_at(line, pos=0):
-    """Who [LOOK] has the speaker looking at, at text position `pos` of a line; None if it doesn't say."""
-    return next((k["to"] for k in reversed(line["looks"]) if k["pos"] <= pos), line["carry"])
+def place(marker):
+    """Where a marker sits in its line, for comparing with others; (0, 0) is the very start."""
+    return marker.get("part", 0), marker.get("pos", 0)
+
+
+def looking_at(line, where=(0, 0)):
+    """Who [LOOK] has the speaker looking at, at a place() in a line; None if it doesn't say."""
+    return next((k["to"] for k in reversed(line["looks"]) if place(k) <= where), line["carry"])
 
 
 def fill_targets(events, names):
@@ -470,7 +486,7 @@ def fill_targets(events, names):
                 who = e["who"] if e["type"] == "line" else speaker_after(i)
                 if who and s["shot"] == "OVER":
                     line = e if e["type"] == "line" else next(events[j] for j in lines if j >= i)
-                    who = looking_at(line, s.get("pos", 0)) or listener_near(i, who)
+                    who = looking_at(line, place(s)) or listener_near(i, who)
                 s["target"] = who or names[0]
 
 
@@ -518,9 +534,9 @@ def parse_script(text):
     out = []  # a cut at the very start of a line is an ordinary shot before it
     for e in events:
         if e["type"] == "line":
-            for c in [c for c in e["cuts"] if c["pos"] == 0]:
+            for c in [c for c in e["cuts"] if place(c) == (0, 0)]:
                 out.append({"type": "camera", "shot": c["shot"], "target": c["target"]})
-            e["cuts"] = [c for c in e["cuts"] if c["pos"] > 0]
+            e["cuts"] = [c for c in e["cuts"] if place(c) > (0, 0)]
         out.append(e)
     return {"title": title, "set": set_name, "style": style, "characters": characters, "events": out, "env": env,
             "resolution": size}
@@ -531,6 +547,41 @@ def speak(voices, text, voice, rate, out_wav):
     """Make one line's audio; returns float samples in -1..1."""
     samples = voices.speak(text, voice, rate, out_wav, RATE)
     return np.frombuffer(samples.tobytes(), dtype=np.int16).astype(np.float32) / 32768
+
+
+def speak_line(voices, ev, c, wav):
+    """Speak a line, each part between [PAUSE]s on its own, with silence between them.
+    Returns (audio, mouth, wide, at), where at(marker) is a marker's time in seconds from the line's start."""
+    text, pauses = ev["text"], ev["pauses"]
+    ends = [p["pos"] for p in pauses] + [len(text)]
+    parts, pieces, t, begin = [], [], 0.0, 0
+    opens, wides = [], []
+    for k, end in enumerate(ends):
+        said = text[begin:end]
+        words = said.strip() if k == 0 else said.lstrip(" ,.;:!?")  # "Well [PAUSE], fine": no stray comma
+        if re.search(r"\w", words) or not pauses:
+            audio = speak(voices, words or "...", c["voice"], c["rate"], wav.replace(".wav", f"_{k}.wav"))
+        else:
+            audio = np.zeros(0, np.float32)
+        parts.append({"start": t, "audio": audio, "text": said, "pos": begin})
+        silence = round(pauses[k]["secs"] * RATE) if k < len(pauses) else 0
+        pieces += [audio, np.zeros(silence, np.float32)]
+        # Mouth values are per frame from the line's start: fill up to where this part begins, then add it.
+        if len(audio):
+            mo, mw = mouth_track(audio)
+            first = round(t * FPS)
+            opens = opens[:first] + [0.0] * (first - len(opens)) + mo
+            wides = wides[:first] + [0.5] * (first - len(wides)) + mw
+        t += (len(audio) + silence) / RATE
+        begin = end
+    n = max(1, int(np.ceil(t * FPS)))
+    opens += [0.0] * (n - len(opens))
+    wides += [0.5] * (n - len(wides))
+
+    def at(marker):
+        p = parts[marker["part"]]
+        return p["start"] + marker_time(p["audio"], p["text"], marker["pos"] - p["pos"])
+    return np.concatenate(pieces), opens, wides, at
 
 
 def mouth_track(samples):
@@ -628,23 +679,22 @@ def build(script_text, style=None, resolution=None):
             t += ln + GAP
         else:
             c = chars[ev["who"]]
-            audio = speak(voices, ev["text"] or "...", c["voice"], c["rate"], os.path.join(jd, f"line{i:03d}.wav"))
+            audio, mo, mw, place_time = speak_line(voices, ev, c, os.path.join(jd, f"line{i:03d}.wav"))
             dur = len(audio) / RATE
-            mo, mw = mouth_track(audio)
             for g in ev["gestures"]:
-                at = round(t + marker_time(audio, ev["text"], g["pos"]), 3)
+                at = round(t + place_time(g), 3)
                 actions += [{"who": w, "name": g["name"], "start": at} for w in g["who"]]
-            line = {k: v for k, v in ev.items() if k not in ("cuts", "gestures", "gesture", "looks")}
-            first = [k["to"] for k in ev["looks"] if k["pos"] == 0]  # [LOOK Pam] at the start of the line
+            line = {k: v for k, v in ev.items() if k not in ("cuts", "gestures", "gesture", "looks", "pauses")}
+            first = [k["to"] for k in ev["looks"] if place(k) == (0, 0)]  # [LOOK Pam] at the start of the line
             if first:
                 line["to"] = first[-1]
-            line["looks"] = [{"to": k["to"], "start": round(t + marker_time(audio, ev["text"], k["pos"]), 3)}
-                             for k in ev["looks"] if k["pos"] > 0]
+            line["looks"] = [{"to": k["to"], "start": round(t + place_time(k), 3)}
+                             for k in ev["looks"] if place(k) > (0, 0)]
             timeline.append({**line, "start": round(t, 3), "end": round(t + dur, 3), "mouth": mo, "wide": mw})
             for c in ev["cuts"]:  # camera changes partway through the line
                 timeline.append({"type": "camera", "shot": c["shot"], "target": c["target"],
                                  "other": ev["who"] if c["target"] != ev["who"] else None,
-                                 "start": round(t + marker_time(audio, ev["text"], c["pos"]), 3)})
+                                 "start": round(t + place_time(c), 3)})
             pieces.append(audio)
             pieces.append(np.zeros(int(GAP * RATE), np.float32))
             t += dur + GAP
