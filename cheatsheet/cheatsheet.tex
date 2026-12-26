@@ -106,12 +106,11 @@ Title & Any text. Also names the output file. Default \cd{Untitled}. \\
 Setting & The background (below). Default \cd{room}. \\
 Style & \cd{normal} (default) or \cd{toon} \\
 Resolution & Picture size (below). Default \cd{720p}. \\
-Blender & Path to the Blender program \\
-Browser & Path to the browser for \cd{-{}-browser} \\
+Browser & Path to the browser to draw with \\
 TTS & Speech engine: \cd{say}, \cd{sapi} or \cd{espeak} \\
 Piper & Path to the \cd{piper} program \\
 \end{tabularx}
-\note{The last four can also be written \cd{TALKIES\_BLENDER}, \cd{TALKIES\_BROWSER}, \cd{TALKIES\_TTS} and \cd{TALKIES\_PIPER}, and can be set as environment variables instead.}
+\note{The last three can also be written \cd{TALKIES\_BROWSER}, \cd{TALKIES\_TTS} and \cd{TALKIES\_PIPER}, and can be set as environment variables instead.}
 
 \subsection{Settings}
 \begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
@@ -135,7 +134,7 @@ toon & Flat colors, ink outlines, no shadows \\
 540p & 960\,×\,540 & & \\
 720p & 1280\,×\,720 & & \\
 \end{tabularx}
-Or any \cd{WIDTHxHEIGHT}, such as \cd{640x480}. Bigger pictures take longer to render in Blender.
+Or any \cd{WIDTHxHEIGHT}, such as \cd{640x480}. Bigger pictures take longer to render.
 
 \columnbreak
 
@@ -300,9 +299,7 @@ python3 talkies.py SCRIPT [options]
 -{}-open & Play it when it's done \\
 -{}-style toon & Override the script's Style \\
 -{}-resolution 1080p & Override the script's Resolution \\
--{}-draft & Blender: faster and rougher \\
--{}-browser & Draw with a web browser, not Blender \\
--{}-software & With \cd{-{}-browser}: no graphics card \\
+-{}-software & Draw without the graphics card \\
 -{}-voices & List this computer's voices \\
 \end{tabularx}
 

@@ -28,7 +28,6 @@ Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write w
 - [Command-line options](#command-line-options)
 - [Settings (environment variables)](#settings-environment-variables)
 - [Output](#output)
-- [Renderers](#renderers)
 - [The live previewer](#the-live-previewer)
 - [Complete example](#complete-example)
 
@@ -36,7 +35,7 @@ Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write w
 
 ## Setup
 
-Talkies is a folder of files (`talkies.py`, `tts.py`, `server.py`, `blender_render.py`, `web/` and `examples/`). [Get it from GitHub](#getting-talkies), put the folder anywhere you like, then [install its dependencies](#installing-dependencies). Once it's set up, Talkies doesn't need an internet connection.
+Talkies is a folder of files (`talkies.py`, `tts.py`, `server.py`, `web/` and `examples/`). [Get it from GitHub](#getting-talkies), put the folder anywhere you like, then [install its dependencies](#installing-dependencies). Once it's set up, Talkies doesn't need an internet connection.
 
 ### Getting Talkies
 
@@ -70,22 +69,20 @@ If you don't have git:
 |---|---|
 | Python 3.9 or newer, with numpy | Runs Talkies and measures the voices for lip sync |
 | ffmpeg | Converts audio and builds the MP4 |
-| Blender (optional; tested with 5.3) | Draws the frames with the richest look. Without it, Talkies draws them with a web browser you already have (Chrome, Edge, Opera or Firefox). |
+| A web browser: Chrome, Edge, Firefox, or another built on Chrome, such as Opera | Draws the frames. It runs invisibly, apart from any browser windows you have open. |
 | Voices | Built into macOS and Windows. On Linux, install espeak-ng or Piper. |
-
-**Do you need Blender?** No. Blender gives soft shadows, lamp light and blurred backgrounds in close-ups, but it's a large download, needs a decent graphics card, and takes minutes per movie. A web browser draws the same characters, gestures and camera shots in seconds, with simpler, flatter shading that suits the cartoon look. To use only a browser, skip the Blender step below. Talkies uses the browser whenever it can't find Blender, or when you add `--browser`. See [Renderers](#renderers) for a side-by-side comparison.
 
 In the commands below, `cd` into the Talkies folder first.
 
 #### macOS
 
-1. **Homebrew** (if you don't have it): follow the one-line install at https://brew.sh.
-2. **Python, numpy and ffmpeg:**
+1. **A web browser:** Chrome, Edge or Firefox. Safari can't be used.
+2. **Homebrew** (if you don't have it): follow the one-line install at https://brew.sh.
+3. **Python, numpy and ffmpeg:**
    ```bash
    brew install python ffmpeg numpy
    ```
    Use Homebrew's Python (`/opt/homebrew/bin/python3` on Apple Silicon, `/usr/local/bin/python3` on Intel). The `python3` that comes with macOS may ask you to install or agree to Xcode first. If plain `python3` gives you trouble, type the full path instead.
-3. **Blender (optional):** download it from https://www.blender.org/download/, open the disk image, and drag Blender into Applications. (You can put it somewhere else, but then you're responsible for telling talkies where to find it. See [Settings](#settings-environment-variables)).
 4. **Voices:** already installed. For better ones, see [Voices](#voices).
 
 #### Windows
@@ -103,11 +100,7 @@ In the commands below, `cd` into the Talkies folder first.
    winget install Gyan.FFmpeg
    ```
    Close and reopen the terminal afterwards so it can find `ffmpeg`.
-4. **Blender (optional):** install from https://www.blender.org/download/, or:
-   ```powershell
-   winget install BlenderFoundation.Blender
-   ```
-   Talkies looks for it in `C:\Program Files\Blender Foundation\`. If you put it somewhere else, set `TALKIES_BLENDER` (see [Settings](#settings-environment-variables)).
+4. **A web browser:** Windows comes with Edge, so there's nothing to install. Talkies uses Chrome instead if you have it.
 5. **Voices:** Windows includes David and Zira (US English). More can be added under Settings → Time & language → Speech → Manage voices.
 
 Run Talkies with `py` instead of `python3`:
@@ -126,17 +119,13 @@ For Debian and Ubuntu; other distributions have the same packages under similar 
    ```bash
    sudo apt install python3 python3-numpy ffmpeg espeak-ng
    ```
-2. **Blender (optional):** the version in apt is often old. Use one of these instead:
-   ```bash
-   sudo snap install blender --classic
-   ```
-   Or download the Linux build from https://www.blender.org/download/ and unpack it into your home folder (e.g. `~/blender-5.3.1-linux-x64/`). Talkies looks there.
+2. **A web browser:** Chrome, Chromium, Edge or Firefox. Most desktop systems already have one.
 3. **Better voices (recommended):** espeak-ng is clear but robotic. For natural voices, install Piper:
    - Download Piper for your computer from https://github.com/rhasspy/piper/releases and unpack it. Put the `piper` program on your PATH, or set `TALKIES_PIPER` to its full path.
    - Download one or more English voices from https://huggingface.co/rhasspy/piper-voices (under `en/`). Each voice is two files: `name.onnx` and `name.onnx.json`.
    - Put both files in a `voices/` folder inside the Talkies folder, or name a voice in your script: `Voice = voices/en_US-amy-medium.onnx`.
 
-Blender's renderer needs a graphics card with working drivers. On a server with no screen or graphics card, use `--browser --software`, which is slower but needs neither.
+On a computer with no graphics card, add `--software`, which is slower but doesn't need one.
 
 ### Check that everything works
 
@@ -147,10 +136,9 @@ Blender's renderer needs a graphics card with working drivers. On a server with 
    You should see the speech engine's name and a list of voices. An error here names the missing piece.
 2. Make a quick test movie:
    ```bash
-   python3 talkies.py examples/the_spec.txt --draft --open
+   python3 talkies.py examples/the_spec.txt --open
    ```
-   It should print "Making voices", "Drawing with Blender" (or with Chrome, or whichever browser it found, if you skipped Blender), a progress bar, then "Done" and the movie's location, and start playing.
-3. For the full-quality version, run it again without `--draft`.
+   It should print "Making voices", "Drawing with Chrome" (or whichever browser it found), a progress bar, then "Done" and the movie's location, and start playing.
 
 ### Troubleshooting
 
@@ -158,14 +146,14 @@ Blender's renderer needs a graphics card with working drivers. On a server with 
 |---|---|
 | `ModuleNotFoundError: No module named 'numpy'` | Install numpy for the same Python you run Talkies with: `python3 -m pip install numpy` (Windows: `py -m pip install numpy`). If pip refuses with "externally managed environment", use your system's package (`brew install numpy`, `sudo apt install python3-numpy`) or a virtual environment: `python3 -m venv .venv`, then `.venv/bin/pip install numpy`, then run `.venv/bin/python talkies.py …` (Windows: `.venv\Scripts\python`). |
 | "ffmpeg wasn't found" | Install ffmpeg (see above), then open a new terminal. |
-| "Couldn't find Blender or a web browser" | Set `TALKIES_BLENDER` to the Blender program's full path. On macOS that's inside the app: `…/Blender.app/Contents/MacOS/Blender`. |
+| "Couldn't find a web browser" | Install Chrome, Edge or Firefox. If you have one somewhere unusual, set `TALKIES_BROWSER` to the program's full path. On macOS that's inside the app: `/Applications/Opera.app/Contents/MacOS/Opera`. |
 | "No English voices found" / "No speech engine found" | Windows: add an English voice in Settings → Speech. Linux: `sudo apt install espeak-ng`, or set up Piper. |
 | A voice you named is replaced by another | That voice isn't installed on this computer. Run `--voices` to see the exact names. |
-| Blender fails, or frames are black | Update your graphics drivers, try `--draft`, or use `--browser`. |
-| `--browser` frames are black | Add `--software`. |
-| `--browser` hangs or fails | Make sure `web/three.module.js` is in the Talkies folder; the browser loads its 3D library from there. |
+| The picture is black | Add `--software`. |
+| Drawing hangs or fails | Make sure `web/three.module.js` is in the Talkies folder; the browser loads its 3D library from there. |
+| "Talkies no longer uses Blender" | Only a note. Earlier versions could draw with Blender. Delete the `Blender` or `TALKIES_BLENDER` line from the script to stop seeing it. |
 
-**Tested so far:** macOS (Apple Silicon, Blender 5.3.1) and Windows. The Linux voice handling and Blender/browser searches were tested with simulated output but haven't yet been run on a real Linux computer.
+**Tested so far:** macOS (Apple Silicon) and Windows. The Linux voice handling and browser search were tested with simulated output but haven't yet been run on a real Linux computer.
 
 ---
 
@@ -198,7 +186,7 @@ On Windows, type `py` instead of `python3`.
 
 ## Quick tips:
 
-Develop your scripts using --browser at low resolution because that renders **much** faster. If you want higher-res output, do that once you're happy with the script in general.
+Develop your scripts at low resolution (`--resolution 360p`), because that renders faster. If you want higher-res output, do that once you're happy with the script in general.
 
 ---
 
@@ -237,7 +225,7 @@ Style = normal
 | `Setting` | `room`, `park`, `lab`, `beach` | `room` | The background; see below. |
 | `Style` | `normal`, `toon` | `normal` | How the movie is drawn; see below. |
 | `Resolution` | `240p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `4K`, or a size such as `640x360` | `720p` | The picture size; see below. |
-| `TALKIES_BLENDER`, `TALKIES_BROWSER`, `TALKIES_TTS`, `TALKIES_PIPER` | As for the [environment variables](#settings-environment-variables) | Not set | Where to find Blender, the browser for `--browser`, or Piper, and which speech engine to use, for this script. The short names `Blender`, `Browser`, `TTS` and `Piper` also work. |
+| `TALKIES_BROWSER`, `TALKIES_TTS`, `TALKIES_PIPER` | As for the [environment variables](#settings-environment-variables) | Not set | Where to find the browser or Piper, and which speech engine to use, for this script. The short names `Browser`, `TTS` and `Piper` also work. |
 
 **Resolution.** The size of the movie's picture, in pixels:
 
@@ -248,9 +236,9 @@ Style = normal
 | `480p` | 854 × 480 | |
 | `540p` | 960 × 540 | |
 | `720p` (also `HD`) | 1280 × 720 | The default |
-| `1080p` (also `Full HD`) | 1920 × 1080 | About twice as slow as 720p in Blender |
+| `1080p` (also `Full HD`) | 1920 × 1080 | |
 | `1440p` | 2560 × 1440 | |
-| `4K` (also `2160p`) | 3840 × 2160 | About nine times as many pixels as 720p, so very slow in Blender |
+| `4K` (also `2160p`) | 3840 × 2160 | Nine times as many pixels as 720p, so noticeably slower |
 
 You can also give any size as `WIDTHxHEIGHT`, such as `640x480` for the older 4:3 TV shape. Widths can be 128 to 3840 and heights 96 to 2160, and the picture can be from twice as tall as it is wide to three times as wide as it is tall. Odd numbers are rounded down to even ones, which the MP4 format needs. Shots frame the same height at any shape, so a narrower picture shows less at the sides and a wider one shows more.
 
@@ -271,10 +259,10 @@ Spaces, `_` and `-` are ignored, so `Setting = Computer Lab` works.
 
 | Style | Look |
 |---|---|
-| `normal` (also `3d`) | Smooth 3D shading, soft shadows, and in Blender a blurred background in close-ups |
-| `toon` (also `cartoon`, `cel`, `cel shaded`) | Like a hand-drawn cartoon: each surface is one flat color, with no shading or shadows, solid things get black ink outlines, and nothing is blurred |
+| `normal` (also `3d`) | Smooth 3D shading and soft shadows |
+| `toon` (also `cartoon`, `cel`, `cel shaded`) | Like a hand-drawn cartoon: each surface is one flat color, with no shading or shadows, and solid things get black ink outlines |
 
-The `--style` command-line option overrides the script's Style, so you can render the same script both ways without editing it. The toon style works with every setting, gesture and camera shot, in both Blender and the browser (`--browser`). In Blender it renders about twice as fast as `normal`, because there's no lens blur and the shading is simpler. Outlines are a fixed thickness in the scene, so they look bolder in close-ups than in wide shots.
+The `--style` command-line option overrides the script's Style, so you can render the same script both ways without editing it. The toon style works with every setting, gesture and camera shot. Outlines are a fixed thickness in the scene, so they look bolder in close-ups than in wide shots.
 
 ### [CHARACTER]
 
@@ -445,8 +433,6 @@ So in a conversation between Gary and Pam, Gary is talking to Pam and Pam to Gar
 
 AUTO stays on until the next camera shot.
 
-**Blurred backgrounds.** In Blender's full-quality mode with the `normal` style, CLOSEUP and OVER shots blur the background like a real camera lens, keeping the face in focus.
-
 ### PAUSE
 
 ```
@@ -602,9 +588,7 @@ python3 talkies.py --voices
 | `--open` | Play the movie when it's done, in the system's default video player |
 | `--style normal`, `--style toon` | The look of the movie. Overrides the script's [Style](#setup-1). |
 | `--resolution SIZE` | The picture size: `240p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `4K`, or a size such as `640x360`. Overrides the script's [Resolution](#setup-1). |
-| `--draft` | Blender only: a faster, rougher render (fewer smoothing samples, no background blur) for checking timing and camera work |
-| `--browser` | Draw with a web browser running invisibly instead of Blender. Much faster, with simpler lighting and no background blur. Talkies looks for Chrome, Chromium, Edge and then Firefox; set `TALKIES_BROWSER` to use another, such as Opera. |
-| `--software` | With `--browser`: draw without the graphics card. Slow, but try it if frames come out black. |
+| `--software` | Draw without the graphics card. Slow, but try it if the picture comes out black. |
 | `--voices` | List the speech engine and voices on this computer, then exit |
 | `--timeout SECONDS` | Give up if drawing takes longer than this. Default 3600 (one hour). |
 | `-h`, `--help` | Show the options |
@@ -628,7 +612,7 @@ All of these are optional. Except for `PORT`, each one can also be given in a sc
 ```
 [SETUP]
 Title = "The Spec"
-TALKIES_BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
+TALKIES_BROWSER = "/Applications/Opera.app/Contents/MacOS/Opera"
 TALKIES_TTS = say
 ```
 
@@ -638,8 +622,7 @@ TALKIES_TTS = say
 
 | Setting | Meaning | Example |
 |---|---|---|
-| `TALKIES_BLENDER` | Full path to the Blender program, if Talkies doesn't find it | macOS: `/Applications/Blender.app/Contents/MacOS/Blender`; Windows: `C:\Program Files\Blender Foundation\Blender 5.3\blender.exe` |
-| `TALKIES_BROWSER` | Full path to the browser for `--browser`: Chrome, Chromium, Edge, Firefox, or another browser built on Chrome, such as Opera or Brave | macOS: `/Applications/Opera.app/Contents/MacOS/Opera`; Windows: `C:\Program Files\Mozilla Firefox\firefox.exe` |
+| `TALKIES_BROWSER` | Full path to the browser to draw with: Chrome, Chromium, Edge, Firefox, or another browser built on Chrome, such as Opera or Brave | macOS: `/Applications/Opera.app/Contents/MacOS/Opera`; Windows: `C:\Program Files\Mozilla Firefox\firefox.exe` |
 | `TALKIES_TTS` | Force a speech engine: `say`, `sapi` or `espeak` | `espeak` |
 | `TALKIES_PIPER` | Full path to the `piper` program, if it isn't on the PATH | `/home/me/piper/piper` |
 | `PORT` | Port for the live previewer (`server.py`) | `8765` |
@@ -647,20 +630,16 @@ TALKIES_TTS = say
 To set one for a single run:
 
 ```bash
-TALKIES_BLENDER=/path/to/blender python3 talkies.py script.txt
+TALKIES_BROWSER="/Applications/Opera.app/Contents/MacOS/Opera" python3 talkies.py script.txt
 ```
 
 On Windows (PowerShell):
 
 ```powershell
-$env:TALKIES_BLENDER = "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe"; py talkies.py script.txt
+$env:TALKIES_BROWSER = "C:\Program Files\Mozilla Firefox\firefox.exe"; py talkies.py script.txt
 ```
 
-**Where Talkies looks for Blender if `TALKIES_BLENDER` isn't set:**
-- Every system: `blender` on the PATH.
-- macOS: `/Applications` and `~/Applications`.
-- Windows: `Program Files\Blender Foundation\Blender *\blender.exe` (newest version first), and Steam's Blender.
-- Linux: `/snap/bin/blender`, `/usr/local/bin/blender`, `/opt/blender*/blender`, `~/blender*/blender`, `~/Applications/blender*/blender`.
+**If `TALKIES_BROWSER` isn't set,** Talkies uses the first of these it finds in the usual places: Chrome, Chromium, Edge, Firefox. (On Windows it doesn't look for Chromium.) All of them draw the same picture.
 
 ---
 
@@ -672,22 +651,9 @@ $env:TALKIES_BLENDER = "C:\Program Files\Blender Foundation\Blender 5.3\blender.
 
 ---
 
-## Renderers
-
-| | Blender (if installed) | Browser (`--browser`, or when Blender isn't installed) |
-|---|---|---|
-| Speed | About 1 second per frame at full quality (a 20-second movie takes about 8 minutes on an Apple Silicon Mac); `--draft` is about 4 times faster | Many frames per second (seconds per movie) |
-| Look (`normal` style) | Soft shadows, light from the floor lamp, background blur in close-ups | Simpler lighting, no background blur |
-| Look (`toon` style) | Flat colors, ink outlines, no shading or shadows | The same as Blender |
-| Needs | Blender | Chrome, Edge, Firefox, or another browser built on Chrome, such as Opera |
-
-Both draw the same set, characters, gestures and camera shots. The Blender version is in `blender_render.py`; the browser version is in `web/movie.js`. All the browsers draw the same picture.
-
----
-
 ## The live previewer
 
-`python3 server.py` starts a small web page at http://localhost:8765. There you can type a script, press **Preview** to watch it instantly with sound, and **Make MP4** to save it with the browser renderer. It asks first if a movie with that title already exists. It's handy for working out timing and camera shots before a full Blender render.
+`python3 server.py` starts a small web page at http://localhost:8765. There you can type a script, press **Preview** to watch it instantly with sound, and **Make MP4** to save it. It asks first if a movie with that title already exists. It's handy for working out timing and camera shots.
 
 ---
 

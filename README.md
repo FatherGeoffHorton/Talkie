@@ -36,14 +36,14 @@ Pam: [nod] All forty pages.
 - `talkies.py`: the command-line tool.
 - `tts.py`: voices: macOS `say`, Windows speech, Linux espeak-ng, or Piper anywhere.
 - `server.py`: script parsing, mouth timing, MP4 encoding, and the optional live previewer.
-- `blender_render.py`: builds the set, characters, gestures and camera shots in Blender, and renders the frames.
-- `web/`: the same scene in Three.js, used by `--browser` and by the previewer. `web/three.module.js` is Three.js r170 (MIT license), kept locally so no internet is needed. Changes to the look must be made in both this folder and `blender_render.py`.
+- `web/`: draws the set, characters, gestures and camera shots with Three.js, in a web browser running invisibly or in the previewer. `web/three.module.js` is Three.js r170 (MIT license), kept locally so no internet is needed.
 - `tools/frames.py`: renders a few still frames, for checking changes.
+- `tests/`: automatic tests. Run them with `python3 -m unittest discover tests`.
 - `examples/`: sample scripts.
 
 ## Adding your own sets, hats, outfits and gestures
 
-See **[Extending.md](Extending.md)**. It explains how the program fits together and walks through adding a new setting, hat, outfit, gesture, color name or camera shot, with worked examples for both renderers.
+See **[Extending.md](Extending.md)**. It explains how the program fits together and walks through adding a new setting, hat, outfit, gesture, color name or camera shot, with worked examples.
 
 ## License
 

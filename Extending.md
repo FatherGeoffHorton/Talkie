@@ -3,7 +3,7 @@
 How to add your own settings (backgrounds), hats, outfits, gestures, colors and camera shots. For how to *use* Talkies, see [Manual.md](Manual.md).
 
 - [How Talkies is put together](#how-talkies-is-put-together)
-- [The golden rule: everything is drawn twice](#the-golden-rule-everything-is-drawn-twice)
+- [Two places to change](#two-places-to-change)
 - [Building blocks](#building-blocks)
 - [Checking your work](#checking-your-work)
 - [Adding a setting (background)](#adding-a-setting-background)
@@ -19,90 +19,88 @@ How to add your own settings (backgrounds), hats, outfits, gestures, colors and 
 ## How Talkies is put together
 
 ```
-script.txt ──► server.py ──► plan.json ──┬──► blender_render.py (Blender) ──► frames ──► MP4
-               (parse, voices,           └──► web/movie.js (browser, and the previewer)
+script.txt ──► server.py ──► plan.json ──► web/movie.js ──► frames ──► MP4
+               (parse, voices,             (draws in a web browser)
                 timing, mouth shapes)
 ```
 
 | File | What it does |
 |---|---|
-| `talkies.py` | The command-line tool. Finds Blender or a web browser, runs the steps, shows progress. |
-| `server.py` | Reads the script (both formats), checks it, makes the voices, works out the timing and mouth movements, and writes `plan.json`. Also encodes the MP4 and runs the live previewer. |
+| `talkies.py` | The command-line tool. Finds a web browser, runs the steps, shows progress. |
+| `server.py` | Reads the script, checks it, makes the voices, works out the timing and mouth movements, and writes `plan.json`. Also encodes the MP4 and runs the live previewer. |
 | `tts.py` | The speech engines: macOS `say`, Windows SAPI, espeak-ng, Piper. |
-| `blender_render.py` | Builds the scene in Blender, animates it and renders each frame. |
-| `web/movie.js` | Builds the same scene in Three.js, for `--browser` and the live previewer. |
+| `web/movie.js` | Builds the scene with Three.js, animates it and draws each frame. |
 | `web/render.html`, `web/index.html`, `web/app.js` | The headless render page, and the previewer page. |
 | `tools/frames.py` | Renders a few still frames, for checking changes. |
+| `tests/` | Automatic tests. |
 
-`plan.json` is the contract between the parser and the renderers. It holds the title, set, style, picture size, each character's settings (name, sex, colors, hat, hair, outfit, voice), a timeline of camera, pause, action and line events, and a list of `actions`: who starts which gesture when. Line events carry their start and end times and the mouth-shape track. The renderers never read the script; they only read the plan.
+`plan.json` is the contract between `server.py` and `movie.js`. It holds the title, set, style, picture size, each character's settings (name, sex, colors, hat, hair, outfit, voice), a timeline of camera, pause, action and line events, and a list of `actions`: who starts which gesture when. Line events carry their start and end times and the mouth-shape track. `movie.js` never reads the script, only the plan.
 
-## The golden rule: everything is drawn twice
+## Two places to change
 
-Every visible thing exists in **two renderers that must match**: `blender_render.py` (Python, Blender) and `web/movie.js` (JavaScript, Three.js). The two files are laid out the same way, with the same function names (`build_set` / `buildSet`, `make_character` / `makeCharacter`, `gesture_pose` / `gesturePose`, `shot_camera` / `shotCamera`) and the same numbers. When you add something:
+When you add something:
 
-1. Add its **name** to the list in `server.py`, so scripts can use it and get a helpful error for misspellings.
-2. Build it in **`blender_render.py`**.
-3. Build it again in **`web/movie.js`**, with the same sizes, positions and colors.
-4. Add it to **[Manual.md](Manual.md)** and to the help table in **`web/index.html`**.
-
-If you only change one renderer, movies made with Blender and with `--browser` will look different. If you only change the renderers, the parser will reject the new name.
+1. Add its **name** to the list in `server.py`, so scripts can use it and get a helpful error for misspellings. Without this, the parser rejects the new name.
+2. Build it in **`web/movie.js`**.
+3. Add it to **[Manual.md](Manual.md)** and to the help table in **`web/index.html`**.
 
 ## Building blocks
 
 ### Coordinates
 
-Both renderers use the same coordinates, in meters:
+Coordinates are in meters:
 
 - **Y is up.** The floor is at `y = 0`.
 - **The audience looks toward −Z.** Characters stand around `z = 0`, on an arc that opens toward the default camera, at `+Z`. The back wall of the room is at `z = −2.6`.
-- **X is left to right** as the audience sees it. Characters stand on an arc and face its center. `ARCS` in both renderers gives its radius and each character's angle for 1 to 4 characters, and `places()` turns that into positions. The outermost stand at `x` = ±1.05 (two), ±1.5 (three) or ±1.8 (four), and `z` runs from about −0.55 to 0.55.
+- **X is left to right** as the audience sees it. Characters stand on an arc and face its center. `ARCS` in `movie.js` gives its radius and each character's angle for 1 to 4 characters, and `places()` turns that into positions. The outermost stand at `x` = ±1.05 (two), ±1.5 (three) or ±1.8 (four), and `z` runs from about −0.55 to 0.55.
 - Characters are about 2 m tall with a hat.
-
-(Blender's own world is Z-up. `blender_render.py` builds everything inside a "World" empty that is turned 90° so that it can use the same Y-up numbers. You don't need to think about this.)
 
 ### Making shapes
 
-The Python helpers are written to take the same arguments as the Three.js classes, so a line in one file translates directly into a line in the other.
+Shapes are [Three.js geometries](https://threejs.org/docs/):
 
-| Shape | `blender_render.py` | `web/movie.js` |
-|---|---|---|
-| Sphere (or part of one) | `sphere(r, ws, hs, phi0, phil, th0, thl)` | `new THREE.SphereGeometry(r, ws, hs, phi0, phil, th0, thl)` |
-| Capsule | `capsule(r, length)` | `new THREE.CapsuleGeometry(r, length, 4, 12)` |
-| Cylinder or cone | `cylinder(rTop, rBottom, h, n, open_ended, th0, thl)` | `new THREE.CylinderGeometry(rTop, rBottom, h, n, 1, openEnded, th0, thl)` |
-| Box | `box(w, h, d)` | `new THREE.BoxGeometry(w, h, d)` |
-| Flat rectangle | `plane(w, h)` | `new THREE.PlaneGeometry(w, h)` |
-| Flat disc | `circle(r, n)` | `new THREE.CircleGeometry(r, n)` |
-| Flat ring | `ring(rInner, rOuter, n)` | `new THREE.RingGeometry(rInner, rOuter, n)` |
-| Low-poly blob (bushes) | `icosahedron(r)` | `new THREE.IcosahedronGeometry(r, 0)` with `flatShading: true` |
+| Shape | Code |
+|---|---|
+| Sphere (or part of one) | `new THREE.SphereGeometry(r, ws, hs, phi0, phil, th0, thl)` |
+| Capsule | `new THREE.CapsuleGeometry(r, length, 4, 12)` |
+| Cylinder or cone | `new THREE.CylinderGeometry(rTop, rBottom, h, n, 1, openEnded, th0, thl)` |
+| Box | `new THREE.BoxGeometry(w, h, d)` |
+| Flat rectangle | `new THREE.PlaneGeometry(w, h)` |
+| Flat disc | `new THREE.CircleGeometry(r, n)` |
+| Flat ring | `new THREE.RingGeometry(rInner, rOuter, n)` |
+| Low-poly blob (bushes) | `new THREE.IcosahedronGeometry(r, 0)` with `flatShading: true` |
 
 Placing them:
 
-| | `blender_render.py` | `web/movie.js` |
-|---|---|---|
-| Material | `mat("#3b7dd8", rough=0.75)` | `mat('#3b7dd8', { roughness: 0.75 })` |
-| Glowing, unlit color | `basic("#bfe4ff")` | `new THREE.MeshBasicMaterial({ color: '#bfe4ff' })` |
-| Add a shape | `add(parent, shape, material, pos, rot, scale, shadow=True)` | `parent.add(mesh(shape, material, { pos, rot, scale, shadow }))` |
-| Group of shapes | `g = grp(parent, pos, rot)` | `const g = new THREE.Group(); g.position.set(...); parent.add(g)` |
+| | Code |
+|---|---|
+| Material | `mat('#3b7dd8', { roughness: 0.75 })` |
+| Glowing, unlit color | `basicMat('#bfe4ff')` |
+| Add a shape | `parent.add(mesh(shape, material, { pos, rot, scale, shadow }))` |
+| Group of shapes | `const g = grp(parent, pos, rot)` |
 
-- `pos`, `rot` and `scale` are `(x, y, z)` in both files. Rotations are in radians and use the same order, so the same numbers give the same result.
-- `shadow=False` is for flat things that lie on a surface (rugs, posters, floor lines). They don't cast shadows.
-- **Cartoon outlines come for free.** In the toon style, `add` and `mesh` give every shadow-casting shape a black ink outline. Pass `outline=0` to leave one off, or a number for a thinner one (eyes use `0.006`).
+- `pos`, `rot` and `scale` are `[x, y, z]`. Rotations are in radians.
+- `shadow: false` is for flat things that lie on a surface (rugs, posters, floor lines). They don't cast shadows.
+- **Cartoon outlines come for free.** In the toon style, `mesh` gives every shadow-casting shape a black ink outline. Pass `outline: 0` to leave one off, or a number for a thinner one (eyes use `0.006`).
 - Use `mat()` rather than making materials yourself: it switches to flat cartoon shading in the toon style.
 
 ## Checking your work
 
-Render a few still frames from both renderers and compare them:
+Run the automatic tests, which take a few seconds:
 
 ```bash
-python3 tools/frames.py examples/the_spec.txt 30,120,300 --draft
-python3 tools/frames.py examples/the_spec.txt 30,120,300 --browser
+python3 -m unittest discover tests
 ```
 
-The frames go to `frames/` as `blender_00030.jpg`, `browser_00030.jpg` and so on. Frame numbers are at 24 per second, so frame 120 is 5 seconds in. Add `--style toon` to check the cartoon look, which has its own shading and outlines.
+They check script reading, error messages and timing, not how things look. For that, save a few still frames:
+
+```bash
+python3 tools/frames.py examples/the_spec.txt 30,120,300
+```
+
+The frames go to `frames/` as `frame_00030.jpg` and so on. Frame numbers are at 24 per second, so frame 120 is 5 seconds in. Add `--style toon` to check the cartoon look.
 
 Write a short test script that shows off your change. Use `[WIDE]`, `[CLOSEUP Name]`, `[OVER Name]` and `[LOW Name]` to see it from several sides, since the over-the-shoulder and low shots look at the scene from angles a wide shot doesn't. For a gesture, pick frames spread through it.
-
-`blender_render.py` also accepts tuning options after `--` when run directly, which are useful for experiments: `--frames=10,20`, `--draft`, `--sun=4.5` (sun strength), `--amb=0.5` (sky light), `--ink=0.014` (outline thickness), `--samples=16`.
 
 ## Adding a setting (background)
 
@@ -117,21 +115,7 @@ SET_ALIASES = {"livingroom": "room", "computerlab": "lab", "seaside": "beach"}
 
 Names are matched after lowercasing and removing spaces, `_` and `-`, so `Computer Lab` becomes `computerlab`.
 
-**2. `blender_render.py`**: in `build_set(name)`, add a branch. Lights are already set up above the branches (a warm sun and a fill light). Each set adds its own sky or wall color with `world_color()`, which also sets how much soft light comes from the sky:
-
-```python
-    elif name == "beach":
-        world_color("#a8dcf7", float(OPT.get("amb", 0.5)))                    # sky
-        add(g, circle(80, 64), mat("#e8d3a0"), rot=(-math.pi / 2, 0, 0), shadow=False)   # sand
-        add(g, plane(200, 30), mat("#3f8fc4", rough=0.3), (0, 0.01, -25), (-math.pi / 2, 0, 0), shadow=False)  # sea
-        umbrella = grp(g, (-3.5, 0, -1.8))
-        add(umbrella, cylinder(0.03, 0.03, 2.2, 10), mat("#dddddd"), (0, 1.1, 0))
-        add(umbrella, cylinder(0, 1.2, 0.4, 16), mat("#e0533f"), (0, 2.2, 0))
-```
-
-For a larger set, write a separate function, the way `build_lab(g)` is.
-
-**3. `web/movie.js`**: in `buildSet(name)`, add the same branch. In Three.js, the sky is `scene.background` (and optionally `scene.fog`), not a world color:
+**2. `web/movie.js`**: in `buildSet(name)`, add a branch. Lights are already set up above the branches (a warm sun and a fill light). Each set chooses its own sky or wall color with `scene.background`, and optionally `scene.fog`:
 
 ```js
   } else if (name === 'beach') {
@@ -145,13 +129,15 @@ For a larger set, write a separate function, the way `build_lab(g)` is.
   }
 ```
 
-The last `else` branch in both files is the room, so a name that slips through without a branch shows the room instead of failing.
+For a larger set, write a separate function, the way `buildLab(g)` is.
+
+The last `else` branch is the room, so a name that slips through without a branch shows the room instead of failing.
 
 **Tips:**
 - **Keep the middle clear.** Characters stand between `x = −1.9` and `1.9`, and `z = −0.6` and `0.6`. Props belong behind them (`z` below about −1.2) or off to the sides (`x` beyond about ±3.5).
-- **Fill the space around the characters.** Wide shots see about ±7 m left and right at the back. Over-the-shoulder shots look sideways across the set, and low shots look up. If an indoor set has no side walls, these shots see past the end of the set, so use `side_walls()` / `sideWalls()` as the room and lab do.
-- **Lighting:** the sun shines from the front left (`(-4, 8, 6)`). The light color is chosen by set name near the top of `build_set` / `buildSet`. A set that needs different light can change it there, in both files.
-- **Glowing things** such as screens, windows and lamps use `basic()` / `MeshBasicMaterial`, so they don't darken in shadow.
+- **Fill the space around the characters.** Wide shots see about ±7 m left and right at the back. Over-the-shoulder shots look sideways across the set, and low shots look up. If an indoor set has no side walls, these shots see past the end of the set, so use `sideWalls()` as the room and lab do.
+- **Lighting:** the sun shines from the front left (`(-4, 8, 6)`). The light color is chosen by set name near the top of `buildSet`. A set that needs different light can change it there.
+- **Glowing things** such as screens, windows and lamps use `basicMat()`, so they don't darken in shadow.
 
 ## Adding a hat
 
@@ -165,16 +151,7 @@ HATS = ["none", "cap", "top", "bow", "beanie"]
 
 If people might write it differently, add the other spelling to the small table of hat aliases in `make_character()` (`"tophat": "top"` is one).
 
-**2. `blender_render.py`**: in `make_character()`, near the end, the hats are an `if hat == ...` chain. Shapes are added to the head group `h`:
-
-```python
-    elif hat == "beanie":
-        bm = mat(c["color"], 0.9, f=0.6)          # a darker shade of the outfit color
-        add(h, sphere(0.31, 28, 14, thl=math.pi * 0.36), bm, (0, 0.27, 0))            # crown, down to y = 0.41
-        add(h, cylinder(0.285, 0.285, 0.07, 28, open_ended=True), bm, (0, 0.45, 0))   # turned-up band
-```
-
-**3. `web/movie.js`**: the same in `makeCharacter()`, which ends with the same `if (c.hat === ...)` chain:
+**2. `web/movie.js`**: in `makeCharacter()`, near the end, the hats are an `if (c.hat === ...)` chain. Shapes are added to the `head` group:
 
 ```js
   } else if (c.hat === 'beanie') {
@@ -185,7 +162,7 @@ If people might write it differently, add the other spelling to the small table 
   }
 ```
 
-`mat(color, rough, f=…)` in Python and `shade(color, f)` in JavaScript both darken a color: `f=0.6` is 60% as bright. Open shapes such as brims and open cylinders also need `side: THREE.DoubleSide` in JavaScript, or their inside is invisible.
+`shade(color, f)` darkens a color: `0.6` is 60% as bright. Open shapes such as brims and open cylinders need `side: THREE.DoubleSide`, or their inside is invisible.
 
 **The head's coordinates.** Hat shapes go in the head group, whose origin is at the neck. It turns, nods and tilts with the head:
 
@@ -208,13 +185,13 @@ Keep hats above `y ≈ 0.42` at the front so they don't cover the eyebrows. Hair
 OUTFITS = ["normal", "robes", "suit"]
 ```
 
-**2. `blender_render.py`** and **3. `web/movie.js`**: the body is built at the start of `make_character()` / `makeCharacter()`. Two flags are worked out there, and the robe shows how to use them:
+**2. `web/movie.js`**: the body is built at the start of `makeCharacter()`. Two flags are worked out there, and the robe shows how to use them:
 
-```python
-    female, robes = c.get("sex") == "f", c.get("outfit") == "robes"
+```js
+  const female = c.sex === 'f', robes = c.outfit === 'robes';
 ```
 
-The body is made of these parts, all in the torso group `t` / `torso`:
+The body is made of these parts, all in the `torso` group:
 
 | Part | Shape and position | Notes |
 |---|---|---|
@@ -233,7 +210,7 @@ Remember the `female` flag: F characters have a body 0.9 as wide and shoulders a
 
 As an example, here's how `bow` was added.
 
-**1. `server.py`**: add the name and its length in seconds to `GESTURE_LEN`. This is the only list of gestures: the parser checks names against it, and the renderers get the lengths from the plan.
+**1. `server.py`**: add the name and its length in seconds to `GESTURE_LEN`. This is the only list of gestures: the parser checks names against it, and `movie.js` gets the lengths from the plan.
 
 ```python
 GESTURE_LEN = {..., "sad": 2.4, "bow": 1.8}
@@ -241,27 +218,20 @@ GESTURE_LEN = {..., "sad": 2.4, "bow": 1.8}
 
 Names are matched after lowercasing and removing spaces, `_` and `-`, so `[Thumbs Up]` finds `thumbsup`. Every gesture can be done by several characters at once (`[bow ALL]`) with no extra work.
 
-**2. `blender_render.py`**: add its pose to `gesture_pose()`:
-
-```python
-    elif name == "bow":  # bend forward at the waist, head down, then back up
-        p = dict(torsoX=0.45, headX=0.25, rShx=0.2, lShx=0.2)
-```
-
-**3. `web/movie.js`**: the same in `gesturePose()`:
+**2. `web/movie.js`**: add its pose to `gesturePose()`:
 
 ```js
     case 'bow': p.torsoX = 0.45; p.headX = 0.25; p.rShx = 0.2; p.lShx = 0.2; break;
 ```
 
-A gesture returns **offsets** from the resting pose. Talkies eases them in over the first 0.3 s and out over the last 0.35 s, so a gesture only needs to describe its full-strength pose. `t` is the time in seconds since the gesture began; use it for anything that moves, such as `math.sin(t * 11)` for a quick back-and-forth.
+A gesture returns **offsets** from the resting pose. Talkies eases them in over the first 0.3 s and out over the last 0.35 s, so a gesture only needs to describe its full-strength pose. `t` is the time in seconds since the gesture began; use it for anything that moves, such as `Math.sin(t * 11)` for a quick back-and-forth.
 
 | Key | Moves | Positive means | Example |
 |---|---|---|---|
-| `rShx`, `lShx` | Right/left shoulder, forward and back | Arm swings back (negative raises it forward) | `point`: `rShx=-1.45` |
-| `rShz`, `lShz` | Right/left shoulder, out to the side | Arm lifts outward | `armsup`: `rShz=2.7` |
-| `rEl`, `lEl` | Right/left elbow bend | Forearm straightens (negative bends it up) | `think`: `rEl=-2.3` |
-| `rElz`, `lElz` | Right/left forearm, sideways | Swings the forearm sideways | `wave`: `rElz=0.35*sin(t*13)` |
+| `rShx`, `lShx` | Right/left shoulder, forward and back | Arm swings back (negative raises it forward) | `point`: `rShx: -1.45` |
+| `rShz`, `lShz` | Right/left shoulder, out to the side | Arm lifts outward | `armsup`: `rShz: 2.7` |
+| `rEl`, `lEl` | Right/left elbow bend | Forearm straightens (negative bends it up) | `think`: `rEl: -2.3` |
+| `rElz`, `lElz` | Right/left forearm, sideways | Swings the forearm sideways | `wave`: `rElz: 0.35*sin(t*13)` |
 | `headX` | Head nod | Head tips down | `nod`, `sad` |
 | `headY` | Head turn | Turns the head to one side (negative: the other) | `shake` |
 | `headZ` | Head tilt | Tilts the head toward one shoulder (negative: the other) | `shrug`, `think` |
@@ -277,11 +247,11 @@ A gesture returns **offsets** from the resting pose. Talkies eases them in over 
 
 Angles are in radians: 0.5 is about 30°, and 1.57 is a right angle. When unsure of a direction, render a frame with each sign and look.
 
-To add a **new kind of movement** (a new key), handle it in both renderers. In `pose_at()` / `renderAt()`, the pose keys are collected in a loop over `gp`. Add your key there, then use it where the character's parts are moved, just below. `thumb`, `away` and `eyesDown` are good examples to copy.
+To add a **new kind of movement** (a new key), add it to the pose in `poseAt()` with its resting value, then use it in `renderAt()`, where the character's parts are moved. `thumb` and `eyesDown` are good examples to copy.
 
 ## Adding color names
 
-Color names live only in `server.py`, which turns them into hex codes before the renderers see them:
+Color names live only in `server.py`, which turns them into hex codes before `movie.js` sees them:
 
 | Table | Used by |
 |---|---|
@@ -295,22 +265,21 @@ Add a line such as `"mint": "#98d8b0"` to the right table. Names are lowercase. 
 
 **1. `server.py`**: add the shot word to `SHOTS`, and any other spellings to `SHOT_ALIASES`. If the shot needs a character, add it to the list in `fill_targets()` that fills in a missing name (`CLOSE`, `LOW`, `OVER`). A missing name becomes the speaker (or, for a shot on its own line, the next speaker), except for `OVER`, which uses `listener_near()` to guess who the speaker is talking to (the rule is in the manual under "Who someone is talking to").
 
-**2. `blender_render.py`**: add a branch to `shot_camera(s, t)`. It returns the camera position, the point it looks at, the vertical field of view in degrees, and whether to blur the background:
+**2. `web/movie.js`**: add a branch to `shotCamera(s, t)`. It sets the camera position, the point it looks at, and the vertical field of view in degrees:
 
-```python
-    elif shot == "FEET":
-        pos, look, fov = ch.pos + facing(ch) * 1.6 + v3(0, 0.25, 0), ch.pos + v3(0, 0.2, 0), 32
+```js
+    case 'FEET':
+      pos = ch.root.position.clone().add(facing(ch).multiplyScalar(1.6)).add(v3(0, 0.25, 0));
+      look = ch.root.position.clone().add(v3(0, 0.2, 0)); fov = 32; break;
 ```
 
-**3. `web/movie.js`**: the same branch in `shotCamera(s, t)`.
-
-Useful values inside the shot functions: `ch` is the named character, `head_pos(ch)` / `headPos(ch)` is the middle of their head, `facing(ch)` is the direction they face, `mid` is the middle of the cast, and `width` is how far apart the outermost characters stand. Every shot creeps slowly forward over time; that's applied after these functions, so a new shot gets it automatically.
+Useful values there: `ch` is the named character, `headPos(ch)` is the middle of their head, `facing(ch)` is the direction they face, `mid` is the middle of the cast, and `width` is how far apart the outermost characters stand. Every shot creeps slowly forward over time; that's applied afterward, so a new shot gets it automatically.
 
 ## Before you share a change
 
 - [ ] The new name is in `server.py`, and a misspelling gives a helpful error.
-- [ ] It's built in both `blender_render.py` and `web/movie.js`, and `tools/frames.py` shows them matching.
+- [ ] The automatic tests pass: `python3 -m unittest discover tests`.
 - [ ] It looks right in `--style toon` too.
 - [ ] It looks right from the wide, close-up, over-the-shoulder and low shots.
 - [ ] [Manual.md](Manual.md) and the help table in `web/index.html` list it.
-- [ ] `examples/` still render: `python3 talkies.py examples/the_spec.txt --browser`.
+- [ ] `examples/` still render: `python3 talkies.py examples/the_spec.txt`.
