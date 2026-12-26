@@ -54,8 +54,8 @@ If you only change one renderer, movies made with Blender and with `--browser` w
 Both renderers use the same coordinates, in meters:
 
 - **Y is up.** The floor is at `y = 0`.
-- **The audience looks toward −Z.** Characters stand around `z = 0`, facing `+Z`, toward the default camera. The back wall of the room is at `z = −2.6`.
-- **X is left to right** as the audience sees it. Characters stand at these `x` positions: one at 0; two at ±1.05; three at −1.8, 0, 1.8; four at −2.5, −0.85, 0.85, 2.5. Each is turned slightly toward the middle.
+- **The audience looks toward −Z.** Characters stand around `z = 0`, on an arc that opens toward the default camera, at `+Z`. The back wall of the room is at `z = −2.6`.
+- **X is left to right** as the audience sees it. Characters stand on an arc and face its center. `ARCS` in both renderers gives its radius and each character's angle for 1 to 4 characters, and `places()` turns that into positions. The outermost stand at `x` = ±1.05 (two), ±1.5 (three) or ±1.8 (four), and `z` runs from about −0.55 to 0.55.
 - Characters are about 2 m tall with a hat.
 
 (Blender's own world is Z-up. `blender_render.py` builds everything inside a "World" empty that is turned 90° so that it can use the same Y-up numbers. You don't need to think about this.)
@@ -148,7 +148,7 @@ For a larger set, write a separate function, the way `build_lab(g)` is.
 The last `else` branch in both files is the room, so a name that slips through without a branch shows the room instead of failing.
 
 **Tips:**
-- **Keep the middle clear.** Characters stand between `x = −2.5` and `2.5`, near `z = 0`. Props belong behind them (`z` below about −1.2) or off to the sides (`x` beyond about ±3.5).
+- **Keep the middle clear.** Characters stand between `x = −1.9` and `1.9`, and `z = −0.6` and `0.6`. Props belong behind them (`z` below about −1.2) or off to the sides (`x` beyond about ±3.5).
 - **Fill the space around the characters.** Wide shots see about ±7 m left and right at the back. Over-the-shoulder shots look sideways across the set, and low shots look up. If an indoor set has no side walls, these shots see past the end of the set, so use `side_walls()` / `sideWalls()` as the room and lab do.
 - **Lighting:** the sun shines from the front left (`(-4, 8, 6)`). The light color is chosen by set name near the top of `build_set` / `buildSet`. A set that needs different light can change it there, in both files.
 - **Glowing things** such as screens, windows and lamps use `basic()` / `MeshBasicMaterial`, so they don't darken in shadow.
@@ -270,7 +270,7 @@ A gesture returns **offsets** from the resting pose. Talkies eases them in over 
 | `lift` | Shoulders up | Shoulders rise (meters) | `shrug`: `0.04` |
 | `browUp` | Eyebrows | Raised | `shrug`, `armsup`, `laugh` |
 | `thumb` | Thumb | Shows the thumb (0 to 1) | `thumbsup` |
-| `away` | Looking | Turns head and eyes from whoever they're talking to, toward the front (0 to 1) | `sad` |
+| `away` | Looking | Turns head and eyes from whoever they're talking to, toward the audience (0 to 1) | `sad` |
 | `eyesDown` | Eyes | Looks down (0 to 1) | `sad` |
 | `mouthOpen` | Mouth | Opens the mouth (0 to 1), even when not speaking; speech opens it further if louder | `laugh` |
 | `squint` | Eyes | Narrows the eyes (0 to 1) | `laugh` |

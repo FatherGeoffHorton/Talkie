@@ -534,12 +534,24 @@ class Char:
     pass
 
 
-def make_character(c, x, index):
+# The cast stands on an arc, everyone facing its center: (radius in meters, each one's angle in degrees).
+ARCS = {1: (0, [0]), 2: (1.12, [-70, 70]), 3: (1.6, [-70, 0, 70]), 4: (2.3, [-52.5, -17.5, 17.5, 52.5])}
+
+
+def places(n):
+    """(x, z, turn) for each of n characters, left to right. The arc is centered on z = 0, front to back."""
+    radius, angles = ARCS[n]
+    cs = [math.cos(math.radians(a)) for a in angles]
+    zc = radius * (max(cs) + min(cs)) / 2
+    return [(radius * math.sin(math.radians(a)), zc - radius * k, -math.radians(a)) for a, k in zip(angles, cs)]
+
+
+def make_character(c, place, index):
     ch = Char()
     ch.c, ch.index = c, index
-    ch.pos = v3(x, 0, 0)
-    ch.roty = math.atan2(-x, 2.4)
-    ch.root = grp(WORLD, (x, 0, 0), (0, ch.roty, 0), name=c["name"])
+    x, z, ch.roty = place
+    ch.pos = v3(x, 0, z)
+    ch.root = grp(WORLD, (x, 0, z), (0, ch.roty, 0), name=c["name"])
     body, skin, dark = mat(c["color"], 0.6), mat(c["skin"], 0.55), mat("#2c2f38")
     female, robes = c.get("sex") == "f", c.get("outfit") == "robes"
     ch.torso = t = grp(ch.root)
@@ -658,8 +670,7 @@ def gesture_pose(name, t):
 # ------------------------------------------------------------------ prepare
 build_set(PLAN.get("set", "room"))
 chars = PLAN["characters"]
-spread = {1: [0], 2: [-1.05, 1.05], 3: [-1.8, 0, 1.8], 4: [-2.5, -0.85, 0.85, 2.5]}[len(chars)]
-cast = {c["name"]: make_character(c, spread[i], i) for i, c in enumerate(chars)}
+cast = {c["name"]: make_character(c, place, i) for i, (c, place) in enumerate(zip(chars, places(len(chars))))}
 names = [c["name"] for c in chars]
 lines = [e for e in PLAN["timeline"] if e["type"] == "line"]
 
@@ -716,6 +727,13 @@ def head_pos(ch): return ch.pos + v3(0, 1.72, 0)
 def facing(ch): return v3(math.sin(ch.roty), 0, math.cos(ch.roty))
 
 
+def off_line(p, a, b):
+    """How far p is from the line between a and b, seen from above."""
+    dx, dz = b.x - a.x, b.z - a.z
+    u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz or 1), 0, 1)
+    return math.hypot(p.x - a.x - u * dx, p.z - a.z - u * dz)
+
+
 def shot_camera(s, t):
     allc = list(cast.values())
     mid = sum((c.pos for c in allc), v3(0, 0, 0)) / len(allc)
@@ -737,11 +755,11 @@ def shot_camera(s, t):
         if side.z < 0: side = -side
         # Camera well out to the side so the listener's head frames the edge without covering the speaker
         back, sidek, aim = float(OPT.get("ovb", 1.0)), float(OPT.get("ovs", 1.0)), float(OPT.get("ovt", 0.2))
-        # Anyone standing between the two would block the view: swing wider and look over them.
-        between = sum(1 for c in allc if c is not ch and c is not other
-                      and min(a.x, b.x) < c.pos.x < max(a.x, b.x))
-        sidek += 0.9 * between
-        pos = a - v * back + side * sidek + v3(0, 0.1 + 0.35 * between, 0)
+        # If someone else stands in the way there, try further out, then close in.
+        rest = [c for c in allc if c is not ch and c is not other]
+        for bk, sk in ((back, sidek), (1.0, 1.5), (0.6, 0.6)):
+            pos = a - v * bk + side * sk + v3(0, 0.1, 0)
+            if all(off_line(c.pos, pos, b) >= 0.55 for c in rest): break
         look = (b + v3(0, -0.12, 0)).lerp(a + v3(0, -0.12, 0), aim)
         fov, dof = 34, True
     elif shot == "LOW":
@@ -856,9 +874,10 @@ def pose_at(t):
         if mouth_open > open_:  # a laugh opens the mouth, speaking or not
             open_ = mouth_open
             ch.mouth.scale = (0.85 + (wide - 0.5) * 0.45 - open_ * 0.15, 0.12 + open_ * 0.95, 0.35)
-        look_y = lerp(y_prev, y_now, turn)  # turn from whoever they're looking at, toward the front
-        head_y -= look_y * away
-        torso_y -= look_y * 0.25 * away
+        look_y = lerp(y_prev, y_now, turn)  # turn from whoever they're looking at, toward the audience
+        away_y = clamp(-ch.roty * 0.6, -0.7, 0.7)
+        head_y += (away_y - look_y) * away
+        torso_y += (away_y - look_y) * 0.25 * away
         (rsh, rel, rs), (lsh, lel, ls) = ch.arms["r"], ch.arms["l"]
         rsh.rotation_euler = (pose["rShx"], 0, rs * (0.1 + pose["rShz"]))
         rel.rotation_euler = (pose["rEl"], 0, rs * pose["rElz"])
@@ -870,7 +889,7 @@ def pose_at(t):
 
         period = 3.3 + ch.index * 0.9
         blink = 0.1 if (t + ph * 1.3) % period < 0.13 else 1
-        ed = clamp(lerp(y_prev, y_now, turn) * 2.2, -1, 1) * (1 - away)
+        ed = clamp(look_y * 2.2, -1, 1) * (1 - away)
         for e in ch.eyes: e.scale = (1, blink * (1 - 0.55 * squint), 1)
         for p in ch.pupils: p.location = (ed * 0.022, -eyes_down * 0.024, 0.042 - abs(ed) * 0.006 - eyes_down * 0.008)
         ts = max(0.001, clamp(thumb * 1.6, 0, 1))

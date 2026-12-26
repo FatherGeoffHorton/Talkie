@@ -318,7 +318,11 @@ Speed = 155
 
 Hair shows under hats, so a character with a cap still has hair at the back and sides.
 
-**Positions.** Characters stand side by side facing the audience, turned slightly toward each other, left to right in the order of their `[CHARACTER]` sections.
+**Positions.** Characters stand on an arc that opens toward the audience, facing its center, so they mostly face each other. They go left to right in the order of their `[CHARACTER]` sections:
+- **One** faces the audience.
+- **Two** face each other, each turned a little toward the audience (140° apart on the arc).
+- **Three:** the first and third stand like a pair, and the second stands at the back between them, facing the audience (70° apart).
+- **Four** are evenly spaced around the arc (35° apart).
 
 ### [SCRIPT]
 
@@ -373,7 +377,7 @@ Write the gesture name in square brackets inside a dialogue line, at the point w
 | `think` | Hand to chin, head tilted, other arm folded | 2.2 s |
 | `thumbsup` | Right forearm forward with the thumb up, a little pump, a nod and raised eyebrows | 1.8 s |
 | `bow` | Bends forward at the waist with the head down, then straightens up | 1.8 s |
-| `sad` | Turns from whoever they were facing, looks down and slowly shakes the head, shoulders slumped | 2.4 s |
+| `sad` | Turns from whoever they were facing toward the audience, looks down and slowly shakes the head, shoulders slumped | 2.4 s |
 | `laugh` | Head thrown back and bobbing, shoulders shaking, mouth open, eyes squeezed and eyebrows raised. The mouth opens even when the character isn't speaking. | 2.0 s |
 
 `[bow]` the gesture and `Hat = bow` the hair bow are unrelated; which one you mean is clear from where it's written.
@@ -432,7 +436,7 @@ Pam: You're late.
 
 So in a conversation between Gary and Pam, Gary is talking to Pam and Pam to Gary. With three or more characters the guess can be wrong. For example, if Pam answers Gary and then turns to Sam, the guess is still Gary. When that happens, say who it is: `[LOOK Sam]`, or `[OVER Sam]` for a shot over Sam's shoulder.
 
-**OVER in detail.** `[OVER Pam]` looks past Pam toward the next character, other than Pam, who speaks. When someone else starts talking during the shot, the camera turns to them, still from behind Pam. If other characters stand between Pam and the speaker, the camera swings wider and higher so it can see past them; Pam may then be out of the picture.
+**OVER in detail.** `[OVER Pam]` looks past Pam toward the next character, other than Pam, who speaks. When someone else starts talking during the shot, the camera turns to them, still from behind Pam. If another character is in the camera's way, it moves further out or closer in for a clear view.
 
 **AUTO in detail.** After `[AUTO]`, every line gets its own shot. The rules, counting lines from the AUTO:
 - The 1st line, and every 5th line after it (5th, 10th, …), is a `TWO SHOT`.

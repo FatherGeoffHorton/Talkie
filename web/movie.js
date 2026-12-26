@@ -273,11 +273,20 @@ function buildLab(g) {
 }
 
 // ------------------------------------------------------------------ characters
-function makeCharacter(c, x) {
+// The cast stands on an arc, everyone facing its center: [radius in meters, each one's angle in degrees].
+const ARCS = { 1: [0, [0]], 2: [1.12, [-70, 70]], 3: [1.6, [-70, 0, 70]], 4: [2.3, [-52.5, -17.5, 17.5, 52.5]] };
+
+// { x, z, turn } for each of n characters, left to right. The arc is centered on z = 0, front to back.
+function places(n) {
+  const [radius, degrees] = ARCS[n], angles = degrees.map(d => d * Math.PI / 180), cs = angles.map(Math.cos);
+  const zc = radius * (Math.max(...cs) + Math.min(...cs)) / 2;
+  return angles.map((a, i) => ({ x: radius * Math.sin(a), z: zc - radius * cs[i], turn: -a }));
+}
+
+function makeCharacter(c, { x, z, turn }) {
   const root = new THREE.Group();
-  root.position.set(x, 0, 0);
-  // face toward a point in front of the group, so they half-face each other and the audience
-  root.rotation.y = Math.atan2(-x, 2.4);
+  root.position.set(x, 0, z);
+  root.rotation.y = turn;
 
   const body = mat(c.color), skin = mat(c.skin, { roughness: 0.6 }), dark = mat('#2c2f38');
   const female = c.sex === 'f', robes = c.outfit === 'robes';
@@ -424,8 +433,8 @@ function prepare(data) {
   renderer.shadowMap.needsUpdate = true;
   buildSet(data.set);
   const n = data.characters.length;
-  const spread = { 1: [0], 2: [-1.05, 1.05], 3: [-1.8, 0, 1.8], 4: [-2.5, -0.85, 0.85, 2.5] }[n];
-  data.characters.forEach((c, i) => { cast[c.name] = makeCharacter(c, spread[i]); cast[c.name].index = i; });
+  const spots = places(n);
+  data.characters.forEach((c, i) => { cast[c.name] = makeCharacter(c, spots[i]); cast[c.name].index = i; });
 
   const lines = data.timeline.filter(e => e.type === 'line');
   // decide the camera for every moment: list of {start, shot, target, other}
@@ -477,6 +486,13 @@ const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 function headPos(ch) { return ch.root.position.clone().add(v3(0, 1.72, 0)); }
 function facing(ch) { const r = ch.root.rotation.y; return v3(Math.sin(r), 0, Math.cos(r)); }
 
+// How far p is from the line between a and b, seen from above.
+function offLine(p, a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const u = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(p.x - a.x - u * dx, p.z - a.z - u * dz);
+}
+
 function shotCamera(s, t) {
   const all = Object.values(cast);
   const mid = all.reduce((a, ch) => a.add(ch.root.position), v3(0, 0, 0)).multiplyScalar(1 / all.length);
@@ -497,11 +513,12 @@ function shotCamera(s, t) {
       let side = v3(0, 1, 0).cross(v).normalize();
       if (side.z < 0) side.negate();
       // Camera well out to the side so the listener's head frames the edge without covering the speaker
-      // Anyone standing between the two would block the view: swing wider and look over them.
-      const between = all.filter(c => c !== ch && c !== other &&
-        c.root.position.x > Math.min(a.x, b.x) && c.root.position.x < Math.max(a.x, b.x)).length;
-      pos = a.clone().sub(v.clone().multiplyScalar(1.0)).add(side.multiplyScalar(1.0 + 0.9 * between))
-        .add(v3(0, 0.1 + 0.35 * between, 0));
+      // If someone else stands in the way there, try further out, then close in.
+      const rest = all.filter(c => c !== ch && c !== other);
+      for (const [bk, sk] of [[1.0, 1.0], [1.0, 1.5], [0.6, 0.6]]) {
+        pos = a.clone().addScaledVector(v, -bk).addScaledVector(side, sk).add(v3(0, 0.1, 0));
+        if (rest.every(c => offLine(c.root.position, pos, b) >= 0.55)) break;
+      }
       look = b.clone().add(v3(0, -0.12, 0)).lerp(a.clone().add(v3(0, -0.12, 0)), 0.2); fov = 34; break;
     }
     case 'LOW': {
@@ -616,9 +633,10 @@ function renderAt(t) {
       open = mouthOpen;
       ch.mouth.scale.set(0.85 + (wide - 0.5) * 0.45 - open * 0.15, 0.12 + open * 0.95, 0.35);
     }
-    const lookY = lerp(yPrev, yNow, turn);  // turn from whoever they're looking at, toward the front
-    headY -= lookY * away;
-    torsoY -= lookY * 0.25 * away;
+    const lookY = lerp(yPrev, yNow, turn);  // turn from whoever they're looking at, toward the audience
+    const awayY = clamp(-ch.root.rotation.y * 0.6, -0.7, 0.7);
+    headY += (awayY - lookY) * away;
+    torsoY += (awayY - lookY) * 0.25 * away;
     const { r, l } = ch.arms;
     // outward rotation sign depends on side (s): left side outward is +z, right side is -z
     r.sh.rotation.set(pose.rShx, 0, r.s * (0.1 + pose.rShz));
@@ -634,7 +652,7 @@ function renderAt(t) {
     const bt = (t + ph * 1.3) % period;
     const blink = bt < 0.13 ? 0.1 : 1;
     ch.eyes.forEach(e => (e.scale.y = blink * (1 - 0.55 * squint)));
-    const ed = eyeDir(lerp(yPrev, yNow, turn)) * (1 - away);
+    const ed = eyeDir(lookY) * (1 - away);
     ch.pupils.forEach(p => { p.position.x = ed * 0.022; p.position.y = -eyesDown * 0.024; p.position.z = 0.042 - Math.abs(ed) * 0.006 - eyesDown * 0.008; });
     const ts = clamp(thumb * 1.6, 0, 1);
     ch.thumb.visible = ts > 0.01;
