@@ -23,7 +23,6 @@ import sys
 import tempfile
 import threading
 import time
-from http.server import ThreadingHTTPServer
 
 import server
 import tts
@@ -110,7 +109,7 @@ def render(browser, plan, out, software=False, timeout=3600):
         "error": lambda msg: (result.update(error=msg), done.set()),
     })
     server.Handler.quiet = True
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+    httpd = server.Server(("127.0.0.1", 0), server.Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     profile = tempfile.mkdtemp(prefix="talkies-browser-")
     url = f"http://127.0.0.1:{httpd.server_address[1]}/render.html?job={plan['job']}"

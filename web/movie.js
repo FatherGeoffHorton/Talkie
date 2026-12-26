@@ -682,6 +682,20 @@ function renderAt(t) {
   renderer.render(scene, camera);
 }
 
+// Send one frame, trying again if the connection fails (as it can on a very busy computer).
+async function sendFrame(job, n, blob, tries = 4) {
+  for (let k = 1; ; k++) {
+    try {
+      const r = await fetch(`/api/frame?job=${job}&n=${n}`, { method: 'POST', body: blob });
+      if (r.ok) return;
+      throw new Error('Frame upload failed');
+    } catch (e) {
+      if (k >= tries) throw e;
+      await new Promise(res => setTimeout(res, 250 * k));
+    }
+  }
+}
+
 // Draw every frame and send it to the server; then ask it to encode the MP4.
 export async function exportMovie(m, onProgress = () => {}, out = '') {
   const { frames, fps, job } = m;
@@ -689,9 +703,7 @@ export async function exportMovie(m, onProgress = () => {}, out = '') {
   for (let n = 0; n < frames; n++) {
     renderAt(n / fps);
     const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.92));
-    const p = fetch(`/api/frame?job=${job}&n=${n}`, { method: 'POST', body: blob }).then(r => {
-      if (!r.ok) throw new Error('Frame upload failed');
-    });
+    const p = sendFrame(job, n, blob);
     inflight.add(p); p.finally(() => inflight.delete(p));
     if (inflight.size >= 6) await Promise.race(inflight);
     onProgress(n, frames);

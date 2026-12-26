@@ -760,6 +760,12 @@ def list_voices():
 
 
 # ---------------------------------------------------------------- web
+class Server(ThreadingHTTPServer):
+    # How many connections may wait their turn. The page sends several frames at once, and Python's
+    # usual 5 isn't enough on a busy computer: the rest are refused, which would stop the movie.
+    request_queue_size = 64
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=WEB, **kw)
@@ -827,6 +833,8 @@ class Handler(SimpleHTTPRequestHandler):
                     HOOKS["error"](body.decode(errors="replace"))
                 return self.send_json({"ok": True})
             self.send_json({"error": "not found"}, 404)
+        except ConnectionError:
+            pass  # the page went away before it got its answer; it sends a frame again if it needs to
         except ValueError as e:
             if HOOKS.get("error"):
                 HOOKS["error"](str(e))
@@ -841,4 +849,4 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8765))
     os.makedirs(JOBS, exist_ok=True)
     print(f"Talkies running at http://localhost:{port}")
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    Server(("127.0.0.1", port), Handler).serve_forever()
