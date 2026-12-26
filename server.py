@@ -298,17 +298,53 @@ def make_character(o, i, line_of):
     }
 
 
-def parse_script_sections(lines):
-    """[SETUP] key = value lines, a [CHARACTER] section per character,
-    then [SCRIPT] with the dialogue."""
-    setup, chars, events, section, cur = {}, [], [], None, None
-    keys = {"SETUP": {"title": "title", "setting": "set", "set": "set", "style": "style",
+# What each section's settings may be called (lower case, without spaces or _), and what they mean.
+SETTINGS = {"SETUP": {"title": "title", "setting": "set", "set": "set", "style": "style",
                       "resolution": "resolution", "size": "resolution", **ENV_KEYS},
             "CHARACTER": {"name": "name", "sex": "sex", "skin": "skin", "hair": "hair", "hat": "hat",
                           "outfit": "outfit", "outfitcolor": "outfitcolor", "color": "outfitcolor",
                           "capcolor": "capcolor", "bowcolor": "bowcolor",
                           "voice": "voice", "speed": "speed", "rate": "speed"}}
-    shown = {"outfitcolor": "OutfitColor", "capcolor": "CapColor", "bowcolor": "BowColor"}
+# The names listed when a script uses one that doesn't exist
+SETTING_NAMES = {"SETUP": "Resolution, Setting, Style, TALKIES_BROWSER, TALKIES_PIPER, TALKIES_TTS, Title",
+                 "CHARACTER": "BowColor, CapColor, Hair, Hat, Name, Outfit, OutfitColor, Sex, Skin, Speed, Voice"}
+
+
+def read_setting(section, line, n):
+    """("hat", "cap") for the line "Hat = cap". The first part is one of the meanings in SETTINGS."""
+    m = re.fullmatch(r"([A-Za-z][\w ]*?)\s*[=:]\s*(.*)", line)
+    if not m:
+        raise ValueError(f"Line {n}: in [{section}], write settings like  Name = value")
+    k = re.sub(r"[\s_]", "", m.group(1).lower())
+    v = m.group(2).strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        v = v[1:-1]
+    if section == "SETUP" and k in ("blender", "talkiesblender"):
+        return "blender", v
+    if k not in SETTINGS[section]:
+        raise ValueError(f"Line {n}: [{section}] has no setting '{m.group(1)}'. Settings: {SETTING_NAMES[section]}")
+    k = SETTINGS[section][k]
+    if k == "TALKIES_TTS" and v and v.lower() not in TTS_ENGINES:
+        raise ValueError(f"Line {n}: TALKIES_TTS should be say, sapi or espeak, not '{v}'")
+    if k == "resolution":
+        v = resolution_value(v, n) if v else None
+    return k, v
+
+
+def one_of(value, allowed, aliases, what):
+    """The set or style a script asked for, whatever its spacing and capitals."""
+    v = re.sub(r"[\s_\-]", "", value.lower())
+    v = aliases.get(v, v)
+    if v not in allowed:
+        raise ValueError(f"Unknown {what} '{value}'. Try: " + ", ".join(allowed))
+    return v
+
+
+def parse_sections(lines):
+    """[SETUP] key = value lines, a [CHARACTER] section per character, then [SCRIPT] with the
+    dialogue. Returns what parse_script() does, before the names in the dialogue are checked."""
+    setup, chars, events, section, cur = {}, [], [], None, None
+    env, notes = {}, []
 
     def check_name(c):
         if c is None:
@@ -338,35 +374,17 @@ def parse_script_sections(lines):
             continue
         if section is None:
             raise ValueError(f"Line {n}: a script starts with [SETUP]. Found \"{line}\" before it.")
-        if section in keys:
-            m = re.fullmatch(r"([A-Za-z][\w ]*?)\s*[=:]\s*(.*)", line)
-            if not m:
-                raise ValueError(f"Line {n}: in [{section}], write settings like  Name = value")
-            k = re.sub(r"[\s_]", "", m.group(1).lower())
-            v = m.group(2).strip()
-            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
-                v = v[1:-1]
-            if section == "SETUP" and k in ("blender", "talkiesblender"):
-                setup.setdefault("notes", []).append(
-                    f"Line {n}: Talkies no longer uses Blender, so this setting is ignored. You can delete it.")
-                continue
-            if k not in keys[section]:
-                raise ValueError(f"Line {n}: [{section}] has no setting '{m.group(1)}'. Settings: "
-                                 + ", ".join(sorted({shown.get(x, x.title()) for x in keys[section]
-                                                    if x not in ('set', 'color', 'rate', 'size') and x not in ENV_KEYS}
-                                                   | ({"TALKIES_BROWSER", "TALKIES_TTS", "TALKIES_PIPER"}
-                                                      if section == "SETUP" else set()), key=str.lower)))
-            if section == "SETUP" and k in ENV_KEYS:
-                if ENV_KEYS[k] == "TALKIES_TTS" and v and v.lower() not in TTS_ENGINES:
-                    raise ValueError(f"Line {n}: TALKIES_TTS should be say, sapi or espeak, not '{v}'")
-                setup.setdefault("env", {})[ENV_KEYS[k]] = v
-                continue
-            if section == "SETUP" and keys[section][k] == "resolution":
-                setup["resolution"] = resolution_value(v, n) if v else None
-                continue
-            (setup if section == "SETUP" else cur)[keys[section][k]] = v
-            if section == "CHARACTER":
-                cur.setdefault("_lines", {})[keys[section][k]] = n
+        if section in SETTINGS:
+            k, v = read_setting(section, line, n)
+            if k == "blender":
+                notes.append(f"Line {n}: Talkies no longer uses Blender, so this setting is ignored. You can delete it.")
+            elif k in ENV_KEYS.values():
+                env[k] = v
+            elif section == "SETUP":
+                setup[k] = v
+            else:
+                cur[k] = v
+                cur.setdefault("_lines", {})[k] = n
             continue
         if section == "SCRIPT" and cur is not None:
             check_name(cur)
@@ -391,16 +409,11 @@ def parse_script_sections(lines):
     for i, c in enumerate(chars):
         lines_of = c.get("_lines", {})
         characters.append(make_character(c, i, lambda k, L=lines_of, d=c["_line"]: L.get(k, d)))
-    set_name = re.sub(r"[\s_\-]", "", setup.get("set", "room").lower())
-    set_name = SET_ALIASES.get(set_name, set_name)
-    if set_name not in SETS:
-        raise ValueError(f"Unknown setting '{setup['set']}'. Try: " + ", ".join(SETS))
-    style = re.sub(r"[\s_\-]", "", setup.get("style", "normal").lower())
-    style = STYLE_ALIASES.get(style, style)
-    if style not in STYLES:
-        raise ValueError(f"Unknown style '{setup['style']}'. Try: " + ", ".join(STYLES))
-    return (setup.get("title") or "Untitled", set_name, style, characters, events, setup.get("env", {}),
-            setup.get("resolution"), setup.get("notes", []))
+    return {"title": setup.get("title") or "Untitled",
+            "set": one_of(setup.get("set", "room"), SETS, SET_ALIASES, "setting"),
+            "style": one_of(setup.get("style", "normal"), STYLES, STYLE_ALIASES, "style"),
+            "resolution": setup.get("resolution"), "characters": characters, "events": events,
+            "env": env, "notes": notes}
 
 
 def apply_env(env):
@@ -524,16 +537,18 @@ def parse_script(text):
         [SCRIPT]
         Pam: [wave] Hi! [CLOSEUP] Did you read it?
     """
-    title, set_name, style, characters, events, env, size, notes = parse_script_sections(strip_comments(text))
+    script = parse_sections(strip_comments(text))
+    events, characters = script["events"], script["characters"]
     if not any(e["type"] == "line" for e in events):
         raise ValueError("The script has no dialogue. Write lines like  Bob: Hello.")
     if len(characters) > 4:
         raise ValueError("Talkies handles up to 4 characters.")
     if not characters:
         raise ValueError("The script has no characters.")
-    resolve_looks(events, [c["name"] for c in characters])
-    fill_targets(events, [c["name"] for c in characters])
-    resolve_doers(events, [c["name"] for c in characters])
+    names = [c["name"] for c in characters]
+    resolve_looks(events, names)
+    fill_targets(events, names)
+    resolve_doers(events, names)
     out = []  # a cut at the very start of a line is an ordinary shot before it
     for e in events:
         if e["type"] == "line":
@@ -541,8 +556,7 @@ def parse_script(text):
                 out.append({"type": "camera", "shot": c["shot"], "target": c["target"]})
             e["cuts"] = [c for c in e["cuts"] if place(c) > (0, 0)]
         out.append(e)
-    return {"title": title, "set": set_name, "style": style, "characters": characters, "events": out, "env": env,
-            "resolution": size, "notes": notes}
+    return {**script, "events": out}
 
 
 # ---------------------------------------------------------------- audio

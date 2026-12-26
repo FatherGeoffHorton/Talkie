@@ -316,17 +316,6 @@ def read_wav(path):
     return data
 
 
-def write_wav(path, samples, rate):
-    data = array("h", samples)
-    if sys.byteorder == "big":
-        data.byteswap()
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(rate)
-        w.writeframes(data.tobytes())
-
-
 def no_voice_help():
     if IS_MAC:
         return "No English voices found by `say`."

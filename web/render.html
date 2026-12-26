@@ -22,7 +22,7 @@
   try {
     const plan = await (await fetch(`/jobs/${q.get('job')}/plan.json`)).json();
     const movie = prepare(plan);
-    await exportMovie(movie, () => {}, q.get('out') || '');
+    await exportMovie(movie);
   } catch (e) {
     fail(e.message || e);
   }

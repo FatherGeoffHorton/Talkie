@@ -8,10 +8,8 @@ export const canvas = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(W, H, false);
-renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
@@ -77,13 +75,9 @@ function buildSet(name) {
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -4, near: 1, far: 30 });
   sun.shadow.bias = -0.0005;
-  sun.shadow.radius = TOON ? 1 : 4;
+  sun.shadow.radius = 4;
   const fill = new THREE.DirectionalLight(0xdfe8ff, 0.8);
   fill.position.set(5, 3, 6);
-  if (TOON) {  // flatter, slightly dimmer light so lit areas show the exact colors; cleaner shadows
-    hemi.intensity *= 0.7; sun.intensity *= 0.95; fill.intensity = 0;
-    sun.shadow.bias = -0.002; sun.shadow.normalBias = 0.03;
-  }
   g.add(hemi, sun, fill);
 
   if (name === 'park') {
@@ -428,8 +422,7 @@ function prepare(data) {
   camera.aspect = W / H; camera.updateProjectionMatrix();
   canvas.style.aspectRatio = `${W} / ${H}`;  // the previewer shows the movie's own shape
   renderer.toneMapping = TOON ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = !TOON;  // toon: shading tones only, no cast shadows
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = !TOON;
   renderer.shadowMap.needsUpdate = true;
   buildSet(data.set);
   const n = data.characters.length;
@@ -546,6 +539,67 @@ function sample(arr, idx) {
 }
 
 // Draw the movie at time t (seconds). Stateless, so any frame can be drawn in any order.
+// Which way a character is looking at time t, as a head turn: listeners look at the speaker, and
+// the speaker at whoever [LOOK] or an OVER shot says, or else whoever spoke last.
+function lookYaw(ch, curIdx, t) {
+  const { lines } = movie, name = ch.c.name, cur = lines[curIdx];
+  if (!cur) return 0;
+  const target = (idx) => {
+    const L = lines[idx];
+    if (!L) return null;
+    if (L.who !== name) return L.who;
+    if (L.to && cast[L.to]) return L.to;
+    for (let j = idx - 1; j >= 0; j--) if (lines[j].who !== name) return lines[j].who;
+    for (let j = idx + 1; j < lines.length; j++) if (lines[j].who !== name) return lines[j].who;
+    return null;
+  };
+  const yawTo = (who) => {
+    if (!who || !cast[who]) return 0;
+    const d = cast[who].root.position.clone().sub(ch.root.position);
+    return clamp(Math.atan2(d.x, d.z + 0.0001) - ch.root.rotation.y, -1.2, 1.2) * 0.35;
+  };
+  // [LOOK]s partway through a line this character speaks
+  const looksIn = (idx) => (lines[idx] && lines[idx].who === name && lines[idx].looks) || [];
+  const before = looksIn(curIdx - 1);
+  let was = before.length ? before[before.length - 1].to : target(curIdx - 1), now = target(curIdx);
+  let since = cur.start;
+  for (const k of looksIn(curIdx)) if (k.start <= t) { was = now; now = k.to; since = k.start; }
+  return lerp(yawTo(was), yawTo(now), smooth((t - since) / 0.45));
+}
+
+// Everything about how a character is posed at time t. The keys are the ones gesturePose() uses.
+function poseAt(ch, cur, speaking, lookY, t) {
+  const ph = ch.index * 1.7, { fps } = movie;  // ph: so characters don't all move in step
+  const p = {
+    headX: Math.sin(t * 0.9 + ph) * 0.03, headY: lookY, headZ: Math.sin(t * 0.7 + ph * 2) * 0.03,
+    torsoX: 0, torsoY: lookY * 0.25, lift: 0,
+    rShx: 0, rShz: 0, rEl: -0.15, rElz: 0, lShx: 0, lShz: 0, lEl: -0.15, lElz: 0,
+    browUp: 0, thumb: 0, away: 0, eyesDown: 0, mouthOpen: 0, squint: 0,
+  };
+  // the latest gesture this character has started; each one replaces the one before
+  let gest = null;
+  for (const a of movie.actions || []) {
+    if (a.start > t) break;
+    if (a.who === ch.c.name) gest = a;
+  }
+  const g = (gest && gesturePose(gest.name, t - gest.start)) || {};
+  if (speaking) {
+    p.headX -= sample(cur.mouth, (t - cur.start) * fps) * 0.07;
+    p.headZ += Math.sin(t * 3 + ph) * 0.03;
+    // hands move with the words, but give way to a gesture so the two don't add up
+    const calm = 1 - (g.weight || 0);
+    const beat = sample(cur.mouth, (t - cur.start) * fps - 3);
+    p.rEl -= (0.5 + beat * 0.35) * calm; p.rShx -= (0.15 + beat * 0.1) * calm;
+    p.lEl -= (0.3 + Math.sin(t * 2 + ph) * 0.1) * calm;
+  }
+  for (const k in g) if (k in p) p[k] += g[k];
+  // turn from whoever they're looking at, toward the audience
+  const awayY = clamp(-ch.root.rotation.y * 0.6, -0.7, 0.7);
+  p.headY += (awayY - lookY) * p.away;
+  p.torsoY += (awayY - lookY) * 0.25 * p.away;
+  return p;
+}
+
 function renderAt(t) {
   if (!movie) return;
   const { lines, shots, fps } = movie;
@@ -555,106 +609,39 @@ function renderAt(t) {
   const cur = lines[curIdx];
 
   for (const ch of Object.values(cast)) {
-    const name = ch.c.name;
-    const speaking = cur && cur.who === name && t < cur.end;
-    // ---- look target: listeners look at the speaker, the speaker at whoever spoke last
-    const lookTarget = (idx) => {
-      const L = lines[idx];
-      if (!L) return null;
-      if (L.who !== name) return L.who;
-      if (L.to && cast[L.to]) return L.to; // from [LOOK], or an OVER shot
-      for (let j = idx - 1; j >= 0; j--) if (lines[j].who !== name) return lines[j].who;
-      for (let j = idx + 1; j < lines.length; j++) if (lines[j].who !== name) return lines[j].who;
-      return null;
-    };
-    const yawTo = (who) => {
-      if (!who || !cast[who]) return 0;
-      const d = cast[who].root.position.clone().sub(ch.root.position);
-      return clamp(Math.atan2(d.x, d.z + 0.0001) - ch.root.rotation.y, -1.2, 1.2) * 0.35;
-    };
-    // [LOOK]s partway through a line this character speaks
-    const looksIn = (idx) => (lines[idx] && lines[idx].who === name && lines[idx].looks) || [];
-    const before = looksIn(curIdx - 1);
-    let was = before.length ? before[before.length - 1].to : lookTarget(curIdx - 1), now = lookTarget(curIdx);
-    let since = cur ? cur.start : 0;
-    for (const k of looksIn(curIdx)) if (k.start <= t) { was = now; now = k.to; since = k.start; }
-    const yNow = yawTo(now), yPrev = yawTo(was);
-    const eyeDir = (t2) => clamp(t2 * 2.2, -1, 1);
-    const turn = cur ? smooth((t - since) / 0.45) : 1;
-    let headY = lerp(yPrev, yNow, turn), headX = 0, headZ = 0, torsoY = headY * 0.25, torsoX = 0, lift = 0, browUp = 0, thumb = 0, away = 0, eyesDown = 0, mouthOpen = 0, squint = 0;
+    const speaking = cur && cur.who === ch.c.name && t < cur.end;
+    const lookY = lookYaw(ch, curIdx, t), pose = poseAt(ch, cur, speaking, lookY, t);
+    const ph = ch.index * 1.7;
+    ch.torso.scale.y = 1 + Math.sin(t * 2.1 + ph) * 0.006;  // breathing
 
-    // ---- mouth
+    // ---- mouth: follows the voice; a laugh opens it, speaking or not
     let open = 0, wide = 0.5;
     if (speaking) {
       const fi = (t - cur.start) * fps;
       open = sample(cur.mouth, fi); wide = sample(cur.wide, fi);
     }
+    open = Math.max(open, pose.mouthOpen);
     ch.mouth.scale.set(0.85 + (wide - 0.5) * 0.45 - open * 0.15, 0.12 + open * 0.95, 0.35);
 
-    // ---- idle motion, deterministic per character
-    const ph = ch.index * 1.7;
-    const breathe = Math.sin(t * 2.1 + ph);
-    ch.torso.scale.y = 1 + breathe * 0.006;
-    headX += Math.sin(t * 0.9 + ph) * 0.03;
-    headZ += Math.sin(t * 0.7 + ph * 2) * 0.03;
-    if (speaking) { headX += -open * 0.07; headZ += Math.sin(t * 3 + ph) * 0.03; }
-
-    // arms at rest, with small talking beats
-    const pose = { rShx: 0, rShz: 0, rEl: -0.15, rElz: 0, lShx: 0, lShz: 0, lEl: -0.15, lElz: 0 };
-    // ---- the latest gesture this character has started; each one replaces the one before
-    let gest = null;
-    for (const a of movie.actions || []) {
-      if (a.start > t) break;
-      if (a.who === name) gest = a;
-    }
-    const gp = gest ? gesturePose(gest.name, t - gest.start) : null;
-    if (speaking) {  // hands move with the words, but give way to a gesture so the two don't add up
-      const calm = 1 - ((gp && gp.weight) || 0);
-      const beat = sample(cur.mouth, (t - cur.start) * fps - 3);
-      pose.rEl -= (0.5 + beat * 0.35) * calm; pose.rShx -= (0.15 + beat * 0.1) * calm;
-      pose.lEl -= (0.3 + Math.sin(t * 2 + ph) * 0.1) * calm;
-    }
-    for (const k in gp || {}) {
-      if (k in pose) pose[k] += gp[k];
-      else if (k === 'headX') headX += gp[k];
-      else if (k === 'headY') headY += gp[k];
-      else if (k === 'headZ') headZ += gp[k];
-      else if (k === 'torsoY') torsoY += gp[k];
-      else if (k === 'torsoX') torsoX += gp[k];
-      else if (k === 'lift') lift += gp[k];
-      else if (k === 'browUp') browUp += gp[k];
-      else if (k === 'thumb') thumb += gp[k];
-      else if (k === 'away') away += gp[k];
-      else if (k === 'eyesDown') eyesDown += gp[k];
-      else if (k === 'mouthOpen') mouthOpen += gp[k];
-      else if (k === 'squint') squint += gp[k];
-    }
-    if (mouthOpen > open) {  // a laugh opens the mouth, speaking or not
-      open = mouthOpen;
-      ch.mouth.scale.set(0.85 + (wide - 0.5) * 0.45 - open * 0.15, 0.12 + open * 0.95, 0.35);
-    }
-    const lookY = lerp(yPrev, yNow, turn);  // turn from whoever they're looking at, toward the audience
-    const awayY = clamp(-ch.root.rotation.y * 0.6, -0.7, 0.7);
-    headY += (awayY - lookY) * away;
-    torsoY += (awayY - lookY) * 0.25 * away;
+    // ---- body
     const { r, l } = ch.arms;
     // outward rotation sign depends on side (s): left side outward is +z, right side is -z
     r.sh.rotation.set(pose.rShx, 0, r.s * (0.1 + pose.rShz));
     r.el.rotation.set(pose.rEl, 0, r.s * pose.rElz);
     l.sh.rotation.set(pose.lShx, 0, l.s * (0.1 + pose.lShz));
     l.el.rotation.set(pose.lEl, 0, l.s * pose.lElz);
-    r.sh.position.y = l.sh.position.y = 1.26 + lift;
-    ch.head.rotation.set(headX, headY - torsoY, headZ, 'YXZ');
-    ch.torso.rotation.set(torsoX, torsoY, 0);
+    r.sh.position.y = l.sh.position.y = 1.26 + pose.lift;
+    ch.head.rotation.set(pose.headX, pose.headY - pose.torsoY, pose.headZ, 'YXZ');
+    ch.torso.rotation.set(pose.torsoX, pose.torsoY, 0);
 
     // ---- eyes: blink, brows
     const period = 3.3 + ch.index * 0.9;
     const bt = (t + ph * 1.3) % period;
     const blink = bt < 0.13 ? 0.1 : 1;
-    ch.eyes.forEach(e => (e.scale.y = blink * (1 - 0.55 * squint)));
-    const ed = eyeDir(lookY) * (1 - away);
-    ch.pupils.forEach(p => { p.position.x = ed * 0.022; p.position.y = -eyesDown * 0.024; p.position.z = 0.042 - Math.abs(ed) * 0.006 - eyesDown * 0.008; });
-    const ts = clamp(thumb * 1.6, 0, 1);
+    ch.eyes.forEach(e => (e.scale.y = blink * (1 - 0.55 * pose.squint)));
+    const ed = clamp(lookY * 2.2, -1, 1) * (1 - pose.away), down = pose.eyesDown;
+    ch.pupils.forEach(p => { p.position.x = ed * 0.022; p.position.y = -down * 0.024; p.position.z = 0.042 - Math.abs(ed) * 0.006 - down * 0.008; });
+    const ts = clamp(pose.thumb * 1.6, 0, 1);
     ch.thumb.visible = ts > 0.01;
     ch.thumb.scale.setScalar(Math.max(ts, 0.001));
     if (ch.thumb.visible) {  // keep the thumb pointing straight up, whatever the arm is doing
@@ -663,12 +650,12 @@ function renderAt(t) {
       ch.thumb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
     }
     ch.brows.forEach((b, i) => {
-      b.position.y = 0.395 + browUp * 0.03 + (speaking ? open * 0.012 : 0);
+      b.position.y = 0.395 + pose.browUp * 0.03 + (speaking ? open * 0.012 : 0);
       if (ch.c.hat === 'cap') b.position.y = Math.min(b.position.y, CAP_BROW_TOP);
       b.position.z = foreheadZ(b.position.x, b.position.y) + 0.012;
       const { x, y } = b.position;  // turned to follow the forehead's curve toward the temple
       b.rotation.y = -Math.atan2(foreheadZ(x + 0.01, y) - foreheadZ(x - 0.01, y), 0.02);
-      b.rotation.z = (i ? -1 : 1) * browUp * 0.15;
+      b.rotation.z = (i ? -1 : 1) * pose.browUp * 0.15;
     });
   }
 
@@ -697,7 +684,7 @@ async function sendFrame(job, n, blob, tries = 4) {
 }
 
 // Draw every frame and send it to the server; then ask it to encode the MP4.
-export async function exportMovie(m, onProgress = () => {}, out = '') {
+export async function exportMovie(m, onProgress = () => {}) {
   const { frames, fps, job } = m;
   const inflight = new Set();
   for (let n = 0; n < frames; n++) {
@@ -709,13 +696,15 @@ export async function exportMovie(m, onProgress = () => {}, out = '') {
     onProgress(n, frames);
   }
   await Promise.all(inflight);
-  const r = await fetch(`/api/finish?job=${job}&frames=${frames}&out=${encodeURIComponent(out)}`, { method: 'POST' });
+  const r = await fetch(`/api/finish?job=${job}&frames=${frames}`, { method: 'POST' });
   const res = await r.json();
   if (!r.ok) throw new Error(res.error);
   return res;
 }
 
 export function showIdle() {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
   buildSet('room');
   camera.position.set(0, 1.75, 7); camera.lookAt(0, 1.05, 0);
   renderer.render(scene, camera);
