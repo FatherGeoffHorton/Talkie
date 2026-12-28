@@ -98,6 +98,12 @@ Pam: [facepalm] Page twelve.
 \item Hex colors start with \cd{0x}: \cd{0x3b7dd8}, or \cd{0x38d} for \cd{0x3388dd}. A \cd{\#} always starts a comment.
 \end{itemize}
 
+\section{Comments}
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
+\# note & To the end of the line. Also \cd{// note}. Must start the line or follow a space. \\
+/* note */ & Everything between, across any number of lines \\
+\end{tabularx}
+
 \columnbreak
 
 \section{[SETUP]}
@@ -185,6 +191,7 @@ red, orange, yellow, green, blue, purple, pink, brown, black, white, gray, navy,
 \begin{Verbatim}[fontsize=\small]
 Pam: Good morning, [CLOSEUP] all!
 Gary: [wave] Hi! (sighs) Bye.
+Gary and Pam: Good morning!
 \end{Verbatim}
 \end{code}
 \begin{itemize}
@@ -192,7 +199,20 @@ Gary: [wave] Hi! (sighs) Bye.
 \item Everything after the colon is spoken, except \cd{[brackets]}, \cd{(parentheses)} and comments.
 \item A \cd{[gesture]} or \cd{[SHOT]} inside a line happens at that point in the speech, at the nearest pause. Commas help.
 \item \cd{(wave)} in parentheses is a gesture too. Anything else in parentheses is a silent stage direction.
+\item Several names (or \cd{ALL}) speak at once. The voices drift; a \cd{[PAUSE]} inside the line brings them back together.
 \item To say a \cd{\#}, write \cd{\textbackslash\#}.
+\end{itemize}
+
+\section{Text balloons}
+\begin{code}
+\begin{Verbatim}[fontsize=\small]
+Pam: [BALLOON A quasar!] A kway-sar!
+[BALLOON Gary: Hmm.]
+\end{Verbatim}
+\end{code}
+\begin{itemize}
+\item Inside a line, it's the speaker's, or \cd{[BALLOON Gary: Hmm.]} for someone else's. It stays to the end of the line, or longer if it needs reading time.
+\item On a line of its own, it needs a name. Nobody speaks, and the movie waits.
 \end{itemize}
 
 \section{Other [SCRIPT] lines}
@@ -200,12 +220,6 @@ Gary: [wave] Hi! (sighs) Bye.
 {}[CLOSEUP Pam] & A camera shot, from the next line of dialogue \\
 {}[PAUSE 1.5] & Silence, 0 to 30 s. \cd{[PAUSE]} alone is 1 s. Also works inside a line. \\
 {}[bow ALL] & Everyone named gestures together, and the movie waits for them \\
-\end{tabularx}
-
-\section{Comments}
-\begin{tabularx}{\linewidth}{@{}>{\ttfamily}l L@{}}
-\# note & To the end of the line. Also \cd{// note}. Must start the line or follow a space. \\
-/* note */ & Everything between, across any number of lines \\
 \end{tabularx}
 
 \section{Timing}

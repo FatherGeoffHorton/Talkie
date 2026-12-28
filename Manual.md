@@ -17,6 +17,8 @@ Talkies turns a plain-text screenplay into a 3D cartoon movie (MP4). You write w
   - [\[CHARACTER\]](#character)
   - [\[SCRIPT\]](#script)
   - [Dialogue lines](#dialogue-lines)
+  - [Speaking together](#speaking-together)
+  - [Text balloons](#text-balloons)
   - [Gestures](#gestures)
   - [Camera shots](#camera-shots)
   - [PAUSE](#pause)
@@ -341,13 +343,58 @@ Name: [gesture] Words, [CAMERA SHOT] more words [gesture] and more.
 
 - The name comes first, then a colon. The name must match the name in a `[CHARACTER]` block.
 - Everything after the colon is spoken, except what's in brackets, in parentheses, or after a comment marker.
-- **Square brackets** hold a gesture, a camera shot, a `[LOOK Name]` or a `[PAUSE]`, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
+- **Square brackets** hold a gesture, a camera shot, a `[LOOK Name]`, a `[BALLOON]` or a `[PAUSE]`, anywhere in the line. It happens at that point in the speech: `Gary: Good morning, [CLOSEUP] everyone!` cuts to a close-up just before "everyone". See [Gestures](#gestures) and [Camera shots](#camera-shots).
 - **Parentheses** can also hold a gesture. Anything else in parentheses is ignored.
 - Each dialogue line is spoken separately, with a short gap between lines. To keep talking with the same character, write the name again on the next line.
 
 **How a mid-line marker is timed.** Talkies works out how far through the words the marker is, then moves it to the nearest quiet moment in the voice, usually the gap between two words. Commas help: `Good morning, [CLOSEUP] everyone!` cuts in the pause after the comma.
 
 Punctuation affects the voice: commas and periods add small pauses, and a question mark often makes the voice rise. You can write words phonetically if a voice says them wrong: `Kway-sar` instead of `Qasar`.
+
+### Speaking together
+
+To have several characters say a line at once, name them all before the colon. `ALL` (or `everyone`) means the whole cast:
+
+```
+Gary and Pam: Good morning, Sam.
+Gary, Pam, Sam: Good morning, everybody.
+ALL: Surprise!
+```
+
+Names can be separated by commas, `and`, `&` or just spaces.
+
+- **The voices won't match exactly.** Each voice has its own pace, so they drift apart, and the line lasts as long as the slowest one. A `[PAUSE]` inside the line brings them back together, because nobody goes on until everyone has finished: `ALL: Happy birthday, [PAUSE 0.3] dear Gary.` Short lines work best. You can also adjust each character's `Speed`.
+- **Gestures** without names are done by everyone speaking: `Gary and Pam: [wave] Bye!`
+- **Looking:** they all look at whoever else spoke last, or at the person in `[LOOK Name]`, who can't be one of the speakers. If the whole cast is speaking, they look at each other. Everyone else looks at the first character named.
+- **Camera:** `[CLOSEUP]` and `[LOW]` without a name show the first character named, and `[AUTO]` uses a `TWO SHOT`.
+
+### Text balloons
+
+`[BALLOON words]` shows words in a comic-strip balloon. They're separate from the speech, so you can spell a word for the voice and still show it correctly:
+
+```
+Pam: [BALLOON It's a quasar!] It's a kway-sar!
+```
+
+Inside a dialogue line, the balloon belongs to the speaker and appears at that point in the speech. If several characters are speaking, they share one balloon with a tail to each of them. To give it to someone else, put their name and a colon first:
+
+```
+Gary: So I said to him, [BALLOON Pam: Zzz...] that's my stapler.
+```
+
+**A silent balloon** goes on a line of its own, and needs a name. Nobody speaks, and the movie waits while it's read:
+
+```
+[BALLOON Pam: I have a bad feeling about this.]
+```
+
+- **How long it stays:** until the end of the line it's in. If that's too short to read, it stays up longer (at least 1.5 seconds, more for longer text), unless another balloon appears first. A character's new balloon always replaces their old one.
+- **Where it goes:** above the character's head if there's room, and otherwise somewhere that doesn't cover a face. If the character isn't in the shot, the tail points off the side of the picture.
+- Long text is split into lines, and shrinks if there's a lot of it. A sentence or two is plenty.
+- Balloons only appear where you ask for them; dialogue doesn't get one automatically.
+- Quotes around the words are optional, and aren't shown. Use them if the words themselves start with a character's name and a colon: `[BALLOON "Pam: a biography"]`.
+- The words can't contain `]`, and a `#` after a space has to be written `\#`, because it would start a comment.
+- The lettering is Comic Sans on Mac and Windows. A computer without it uses a similar font if there is one.
 
 ### Gestures
 
@@ -470,6 +517,7 @@ The script's timing comes from the voices themselves:
 | Before the first line | 0.7 s |
 | Each line | As long as the voice takes to say it |
 | Between lines | 0.3 s |
+| `[BALLOON Name: words]` on its own line | Long enough to read: at least 1.5 s |
 | `[PAUSE n]`, on its own line or inside one | n seconds |
 | After the last line | 1.2 s |
 
@@ -517,7 +565,7 @@ Script problem: Line 11: Sex should be M or F, not 'X'
 Script problem: Line 12: Hat should be one of none, cap, top, bow, beanie; not 'Y'
 Script problem: Line 13: [CHARACTER] has no setting 'Eyes'. Settings: Hair, Hat, Name, Outfit, OutfitColor, Sex, Skin, Speed, Voice
 Script problem: Line 25: Bo has no [CHARACTER] section.
-Script problem: Line 27: '[dance]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: armsup, bow, facepalm, laugh, nod, point, sad, shake, shrug, think, thumbsup, wave. Or LOOK and a name, for who the speaker looks at.
+Script problem: Line 27: '[dance]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: armsup, bow, facepalm, laugh, nod, point, sad, shake, shrug, think, thumbsup, wave. Or LOOK and a name, for who the speaker looks at; PAUSE; or BALLOON and some words.
 Script problem: Line 30: a gesture goes inside a character's line, e.g.  Pam: [wave] Hello.
 Script problem: Line 31: PAUSE needs a number of seconds
 ```

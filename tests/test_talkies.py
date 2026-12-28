@@ -127,6 +127,34 @@ class Parsing(Case):
         self.assertIn("Line 2", p["notes"][0])
         self.assertEqual(p["env"], {})
 
+    def test_speaking_together(self):
+        def who(names):
+            return server.speakers(server.parse_script(HEAD + names + ": Hi.\n")["events"][0])
+        self.assertEqual(who("Al"), ["Al"])
+        for names in ("Al and Walt", "al, walt", "Al Walt", "Al & Walt", "Al, and Walt", "Al, Walt, Al"):
+            self.assertEqual(who(names), ["Al", "Walt"], names)
+        self.assertEqual(who("Walt, Al, and Bea"), ["Walt", "Al", "Bea"])
+        self.assertEqual(who("everyone"), ["Al", "Bea", "Walt"])
+        e = server.parse_script(HEAD + "Al and Bea: [wave] Hi.\n")["events"][0]
+        self.assertEqual(e["gestures"][0]["who"], ["Al", "Bea"])
+        self.fails(HEAD + "Al and Zed: Hi.\n", f"Line {FIRST}:", "Zed has no")
+        self.fails(HEAD + "Al and Bea: [LOOK Bea] Hi.\n", "can't look at")
+        self.fails(HEAD + "Al and Bea: [wave]\n", "Al and Bea have nothing to say")
+
+    def test_balloon_owners(self):
+        def balloon(line):
+            b, = server.parse_script(HEAD + line + "\nAl: Bye.\n")["events"][0]["balloons"]
+            return b["who"], b["text"]
+        self.assertEqual(balloon("Al: [balloon Quasar (big)!] Kway-sar!"), (["Al"], "Quasar (big)!"))
+        self.assertEqual(balloon("Al: [BALLOON Note: this] Hi."), (["Al"], "Note: this"))
+        self.assertEqual(balloon("Al: [BALLOON bea: Zzz] Hi."), (["Bea"], "Zzz"))
+        self.assertEqual(balloon('Al: [BALLOON "Bea: hello"] Hi.'), (["Al"], "Bea: hello"))
+        self.assertEqual(balloon("Al and Bea: [BALLOON Wave!] Hi."), (["Al", "Bea"], "Wave!"))
+        self.assertEqual(balloon('[BALLOON Al, Walt: "Hm."]'), (["Al", "Walt"], "Hm."))
+        self.fails(HEAD + "Al: [BALLOON] Hi.\n", f"Line {FIRST}:", "needs some words")
+        self.fails(HEAD + "[BALLOON Hello]\nAl: Hi.\n", f"Line {FIRST}:", "whose balloon")
+        self.fails(HEAD + "Al: [BALLOON Hello]\n", "nothing to say", "[BALLOON Al: Hello!]")
+
     def test_bad_settings(self):
         end = "\n[SCRIPT]\nAl: Hi.\n"
         for script, *parts in [
@@ -175,6 +203,41 @@ class Timing(Case):
         during = line["mouth"][14:58]
         self.assertEqual(max(during), 0)
 
+    def test_together_restarts_after_a_pause(self):
+        real = FakeEngine.speak
+
+        def speak(engine, text, voice, wpm, out):  # Bea talks at half the speed
+            real(engine, text * (2 if voice == "Samantha" else 1), voice, wpm, out)
+        with mock.patch.object(FakeEngine, "speak", speak):
+            self.build("Al and Bea: Hello. [PAUSE 1] Bye.\nWalt: Hi.\n")
+        line = self.lines[0]
+        bea, = line["with"]
+        self.assertAlmostEqual(line["end"] - line["start"], 1.2 + 1 + 0.8, 3)  # as long as the slower voice
+        self.assertAlmostEqual(len(line["mouth"]), len(bea["mouth"]), delta=1)
+        self.assertLess(max(line["mouth"][16:52]), 0.1)      # Al finishes first and waits
+        self.assertGreater(min(bea["mouth"][16:26]), 0.1)
+        self.assertGreater(min(line["mouth"][54:60] + bea["mouth"][54:60]), 0.1)  # both start again together
+
+    def test_balloon_times(self):
+        def times(script):
+            return [(b["who"], b["text"], b["start"], b["end"]) for b in self.build(script)["balloons"]]
+        long = "I have a great deal to say"
+        (_, _, a, b), = times(f"Al: [BALLOON Hi] {long}.\n")
+        self.assertEqual((a, b), (self.lines[0]["start"], self.lines[0]["end"]))
+        (_, _, a, b), = times("Al: [BALLOON Hi] Yo.\nBea: What?\n")  # a short line leaves reading time
+        self.assertAlmostEqual(b - a, 1.5, 3)
+        one, two = times("Al: [BALLOON Hi] Yo.\nBea: [BALLOON Oh] What?\n")  # but makes way for the next
+        self.assertEqual(one[3], two[2])
+        one, two = times(f"Al: [BALLOON One] {long}, [BALLOON Two] {long}.\n")
+        self.assertEqual(one[3], two[2])
+        both = times("ALL: [BALLOON Bye!] [BALLOON Bea: Hmph] Goodbye.\n")
+        self.assertEqual([b[:2] for b in both], [(["Al", "Walt"], "Bye!"), (["Bea"], "Hmph")])
+
+    def test_silent_balloon_holds_the_movie(self):
+        b, = self.build("Al: Hi.\n[BALLOON Bea: Hmm]\nAl: Well?\n")["balloons"]
+        self.assertAlmostEqual(b["end"] - b["start"], 1.5, 3)
+        self.assertGreater(self.lines[1]["start"], b["end"])
+
     def test_everyone_waits_for_a_group_gesture(self):
         plan = self.build("Al: Hi.\n[bow ALL]\nBea: Hi.\n")
         self.assertEqual(sorted(a["who"] for a in plan["actions"]), ["Al", "Bea", "Walt"])
@@ -202,6 +265,12 @@ class Looking(Case):
     def test_look_beats_over(self):
         self.assertEqual(self.to("Bea: [OVER Al] [LOOK Walt] Hi.\nBea: Still him.\nBea: [OVER Al] Now you.\n"),
                          ["Walt", "Walt", "Al"])
+
+    def test_together(self):
+        self.assertEqual(self.to("Al: Hi.\nBea and Walt: [LOOK Al] Hi.\nWalt: And you?\nAl: Fine.\n"),
+                         [None, "Al", "Al", None])
+        self.build("Al: Hi.\nBea and Walt: [OVER] No.\nAl: [OVER] Oh.\n")
+        self.assertEqual([(c["shot"], c["target"]) for c in self.cams], [("OVER", "Al"), ("OVER", "Bea")])
 
     def test_shots_without_names(self):
         self.build("[CLOSEUP]\nAl: Hi.\nBea: [LOOK Walt] [OVER] Hi. [CLOSEUP] Well.\n[OVER]\nWalt: Hi.\n")
@@ -244,7 +313,7 @@ class CommandLine(Case):
     def test_make_a_movie(self):
         script, movie = os.path.join(self.dir, "s.txt"), os.path.join(self.dir, "m.mp4")
         with open(script, "w") as f:
-            f.write(HEAD + "Al: Hi.\n")
+            f.write(HEAD + "Al and Bea: [BALLOON Hello!] Hi.\n")
         argv = ["talkies.py", script, "--resolution", "240p", "-o", movie]
         with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()), \
                 contextlib.redirect_stdout(io.StringIO()):

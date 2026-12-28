@@ -46,6 +46,9 @@ GESTURE_LEN = {"wave": 1.6, "point": 1.4, "shrug": 1.3, "nod": 1.1, "shake": 1.2
 GESTURES = set(GESTURE_LEN) | {"none"}
 EVERYONE = {"all", "everyone", "everybody"}
 LEAD_IN, GAP, TAIL = 0.7, 0.3, 1.2
+# "Pam: Hello." or "Gary and Pam: Hello.": the names before the colon, and the words after it
+SPEAKERS = re.compile(r"([A-Za-z][\w\-']*(?:(?:\s*[,&]\s*|\s+)[A-Za-z][\w\-']*)*)\s*:\s*(.*)")
+
 HOOKS = {}  # set by talkies.py: frame(n), done(path), error(msg), out(path)
 
 
@@ -165,6 +168,14 @@ def look_of(text):
     return (m.group(1) or "").strip() if m else None
 
 
+def balloon_of(text, n):
+    """The words in "balloon Hello there" as they were typed; None if it isn't a BALLOON."""
+    m = re.fullmatch(r"balloon\b\s*:?\s*(.*)", text.strip(), re.I)
+    if m and not m.group(1):
+        raise ValueError(f"Line {n}: [BALLOON] needs some words, e.g. [BALLOON Hello!]")
+    return m.group(1) if m else None
+
+
 def pause_of(text, n):
     """Seconds for "pause 1.5" (1 if no number is given); None if it isn't a PAUSE."""
     words = text.split()
@@ -177,20 +188,45 @@ def pause_of(text, n):
     return max(0.0, min(secs, 30))
 
 
+def names_in(text, names):
+    """The cast members in "Gary", "Gary and Pam", "Gary, Pam" or "ALL", and any names not in the cast."""
+    by_lower = {x.lower(): x for x in names}
+    found, unknown = [], []
+    for w in re.split(r"[\s,&]+", text.strip()):
+        if w.lower() in by_lower:
+            found.append(by_lower[w.lower()])
+        elif w.lower() in EVERYONE:
+            found += names
+        elif w.lower() != "and":
+            unknown.append(w)
+    return list(dict.fromkeys(found)), unknown
+
+
+def speakers(line):
+    """Everyone who speaks a line. "who" is the first one named; "with" is anyone speaking along
+    (names in the script's events; in the plan's timeline, with their mouth movements too)."""
+    return [line["who"]] + [w if isinstance(w, str) else w["who"] for w in line.get("with", [])]
+
+
 def parse_dialogue(who, said, n):
-    """One line of dialogue. [Camera], [gesture] (or (gesture)), [LOOK Name] and [PAUSE n] markers may
-    sit anywhere; they take effect at that point in the line. Other (stage directions) aren't spoken.
+    """One line of dialogue, spoken by everyone in the list `who`. [Camera], [gesture] (or (gesture)),
+    [LOOK Name], [BALLOON words] and [PAUSE n] markers may sit anywhere; they take effect at that point
+    in the line. Other (stage directions) aren't spoken.
     Each marker's place is "part", how many pauses come before it, and "pos", the characters spoken before it."""
-    spoken, gestures, cuts, looks, pauses = "", [], [], [], []
+    spoken, gestures, cuts, looks, pauses, balloons = "", [], [], [], [], []
     for m in re.finditer(r"\[([^\]]*)\]|\(([^)]*)\)|([^\[(]+|[\[(])", said):
         if m.group(3) is not None:
             spoken += m.group(3)
             continue
         inner = m.group(1) if m.group(1) is not None else m.group(2)
         at = {"pos": len(" ".join(spoken.split())), "part": len(pauses)}
+        words = balloon_of(inner, n) if m.group(1) is not None else None
+        if words is not None:
+            balloons.append({"text": words, **at, "line": n})
+            continue
         g = gesture_of(inner)  # (wave) or [wave]: the speaker does it
         if g:
-            gestures.append({"name": g, **at, "who": [who]})
+            gestures.append({"name": g, **at, "who": list(who)})
             continue
         gw = gesture_who(inner) if m.group(1) is not None else None  # [bow ALL], [wave Gary Pam]
         if gw:
@@ -212,15 +248,18 @@ def parse_dialogue(who, said, n):
             continue
         raise ValueError(f"Line {n}: '[{inner}]' isn't a camera shot or gesture. Cameras: WIDE, TWO SHOT, "
                          "CLOSEUP, OVER, LOW, HIGH, AUTO. Gestures: " + ", ".join(sorted(GESTURES - {"none"}))
-                         + ". Or LOOK and a name, for who the speaker looks at.")
+                         + ". Or LOOK and a name, for who the speaker looks at; PAUSE; or BALLOON and some words.")
     text = " ".join(spoken.split())
     if not text:
-        raise ValueError(f"Line {n}: {who} has nothing to say.")
-    return {"type": "line", "who": who, "text": text, "gestures": gestures, "cuts": cuts, "looks": looks, "pauses": pauses}
+        hint = f" For a balloon without speech, write  [BALLOON {who[0]}: Hello!]  on its own line." if balloons else ""
+        raise ValueError(f"Line {n}: {' and '.join(who)} {'have' if len(who) > 1 else 'has'} nothing to say.{hint}")
+    line = {"type": "line", "who": who[0], "text": text, "gestures": gestures, "cuts": cuts, "looks": looks,
+            "pauses": pauses, "balloons": balloons}
+    return {**line, "with": who[1:]} if len(who) > 1 else line
 
 
 def standalone(line, n):
-    """A [CAMERA] or [PAUSE n] line, or None."""
+    """A line that's all one marker, such as [CAMERA], [PAUSE n] or [bow ALL]; None if it isn't."""
     m = re.fullmatch(r"\[(.+)\]", line)
     if not m:
         return None
@@ -228,6 +267,9 @@ def standalone(line, n):
     secs = pause_of(inner, n)
     if secs is not None:
         return {"type": "pause", "secs": secs}
+    words = balloon_of(inner, n)
+    if words is not None:  # a silent balloon: the movie waits while it's read
+        return {"type": "action", "gestures": [], "balloons": [{"text": words, "line": n}]}
     cam = camera_of(inner)
     if not cam:
         gw = gesture_who(inner)
@@ -393,13 +435,12 @@ def parse_sections(lines):
         if ev:
             events.append(ev)
             continue
-        m = re.fullmatch(r"([A-Za-z][\w\-']*)\s*:\s*(.*)", line)
+        m = SPEAKERS.fullmatch(line)
         if not m:
             raise ValueError(f"Line {n}: I don't understand \"{line}\". Dialogue looks like  Name: Hello.")
-        names = {c.get("name", "").lower(): c.get("name") for c in chars}
-        who = names.get(m.group(1).lower())
-        if not who:
-            raise ValueError(f"Line {n}: {m.group(1)} has no [CHARACTER] section.")
+        who, unknown = names_in(m.group(1), [c["name"] for c in chars])
+        if unknown or not who:
+            raise ValueError(f"Line {n}: {(unknown or [m.group(1)])[0]} has no [CHARACTER] section.")
         events.append(parse_dialogue(who, m.group(2), n))
     if section is None:
         raise ValueError("The script is empty.")
@@ -448,7 +489,7 @@ def apply_env(env):
 
 def resolve_looks(events, names):
     """Turn the names in [LOOK Pam] into cast names. A speaker who carries on in the next line
-    keeps looking at the same person: that line gets "carry"."""
+    keeps looking at the same person: that line gets "carry". It goes for everyone speaking the line."""
     by_lower = {x.lower(): x for x in names}
     prev = None
     for e in (e for e in events if e["type"] == "line"):
@@ -456,12 +497,12 @@ def resolve_looks(events, names):
             to = by_lower.get(k["to"].lower())
             if not to:
                 what = f"[LOOK {k['to']}] names someone who isn't in the cast" if k["to"] else \
-                    "[LOOK] needs a name, e.g. [LOOK " + next((x for x in names if x != e["who"]), names[0]) + "]"
+                    "[LOOK] needs a name, e.g. [LOOK " + next((x for x in names if x not in speakers(e)), names[0]) + "]"
                 raise ValueError(f"Line {k['line']}: {what}. The cast is: {', '.join(names)}.")
-            if to == e["who"]:
+            if to in speakers(e):
                 raise ValueError(f"Line {k['line']}: {to} can't look at {to}. Name another character.")
             k["to"] = to
-        if prev and prev["who"] == e["who"]:
+        if prev and set(speakers(e)) <= set(speakers(prev)):
             e["carry"] = prev["looks"][-1]["to"] if prev["looks"] else prev["carry"]
         else:
             e["carry"] = None
@@ -485,10 +526,11 @@ def fill_targets(events, names):
     def speaker_after(i):
         return next((events[j]["who"] for j in lines if j >= i), None)
 
-    def listener_near(i, who):
-        before = [events[j]["who"] for j in lines if j < i and events[j]["who"] != who]
-        after = [events[j]["who"] for j in lines if j > i and events[j]["who"] != who]
-        return (before[-1:] or after[:1] or [x for x in names if x != who][:1] or [who])[0]
+    def listener_near(i, talking):
+        def others(js):  # someone who speaks one of these lines and isn't speaking now
+            return [x for j in js for x in speakers(events[j]) if x not in talking]
+        return (others([j for j in reversed(lines) if j < i]) or others([j for j in lines if j > i])
+                or [x for x in names if x not in talking] or [x for x in names if x != talking[0]] or talking)[0]
 
     for i, e in enumerate(events):
         shots = [e] if e["type"] == "camera" else e.get("cuts", []) if e["type"] == "line" else []
@@ -502,7 +544,7 @@ def fill_targets(events, names):
                 who = e["who"] if e["type"] == "line" else speaker_after(i)
                 if who and s["shot"] == "OVER":
                     line = e if e["type"] == "line" else next(events[j] for j in lines if j >= i)
-                    who = looking_at(line, place(s)) or listener_near(i, who)
+                    who = looking_at(line, place(s)) or listener_near(i, speakers(line))
                 s["target"] = who or names[0]
 
 
@@ -522,6 +564,25 @@ def resolve_doers(events, names):
                 if by_lower[w.lower()] not in who:
                     who.append(by_lower[w.lower()])
             g["who"] = who
+
+
+def resolve_balloons(events, names):
+    """Work out whose balloon each is: "Pam: Hello" is Pam's, and plain words are the speaker's.
+    Quotes around the words are dropped; inside them, "Note: this" is never taken for a name."""
+    for e in events:
+        for b in e.get("balloons", []):
+            m = SPEAKERS.fullmatch(b["text"])
+            who, unknown = names_in(m.group(1), names) if m else ([], [])
+            if who and not unknown:
+                b["who"], b["text"] = who, m.group(2)
+            elif e["type"] == "line":
+                b["who"] = speakers(e)
+            else:
+                raise ValueError(f"Line {b['line']}: say whose balloon it is, e.g.  [BALLOON {names[0]}: Hello!]"
+                                 f"  The cast is: {', '.join(names)}, or ALL.")
+            b["text"] = re.sub(r'^(["\u201c])(.*)["\u201d]$', r"\2", b["text"]).strip()
+            if not b["text"]:
+                raise ValueError(f"Line {b['line']}: [BALLOON] needs some words, e.g. [BALLOON Hello!]")
 
 
 def parse_script(text):
@@ -549,6 +610,7 @@ def parse_script(text):
     resolve_looks(events, names)
     fill_targets(events, names)
     resolve_doers(events, names)
+    resolve_balloons(events, names)
     out = []  # a cut at the very start of a line is an ordinary shot before it
     for e in events:
         if e["type"] == "line":
@@ -566,39 +628,58 @@ def speak(voices, text, voice, rate, out_wav):
     return np.frombuffer(samples.tobytes(), dtype=np.int16).astype(np.float32) / 32768
 
 
-def speak_line(voices, ev, c, wav):
-    """Speak a line, each part between [PAUSE]s on its own, with silence between them.
-    Returns (audio, mouth, wide, at), where at(marker) is a marker's time in seconds from the line's start."""
+def speak_line(voices, ev, cast, wav):
+    """Speak a line, with everyone in `cast` saying it at once. Each part between [PAUSE]s is spoken on
+    its own, with silence between them. Voices differ in speed, so a part lasts as long as its slowest
+    voice, and they all start the next part together.
+    Returns (audio, tracks, at): tracks has each speaker's (mouth, wide), and at(marker) is a marker's
+    time in seconds from the line's start, by the first speaker's voice."""
     text, pauses = ev["text"], ev["pauses"]
     ends = [p["pos"] for p in pauses] + [len(text)]
     parts, pieces, t, begin = [], [], 0.0, 0
-    opens, wides = [], []
+    tracks = [([], []) for _ in cast]
     for k, end in enumerate(ends):
         said = text[begin:end]
         words = said.strip() if k == 0 else said.lstrip(" ,.;:!?")  # "Well [PAUSE], fine": no stray comma
         if re.search(r"\w", words) or not pauses:
-            audio = speak(voices, words or "...", c["voice"], c["rate"], wav.replace(".wav", f"_{k}.wav"))
+            takes = [speak(voices, words or "...", c["voice"], c["rate"], wav.replace(".wav", f"_{k}_{i}.wav"))
+                     for i, c in enumerate(cast)]
         else:
-            audio = np.zeros(0, np.float32)
-        parts.append({"start": t, "audio": audio, "text": said, "pos": begin})
+            takes = [np.zeros(0, np.float32) for _ in cast]
+        parts.append({"start": t, "audio": takes[0], "text": said, "pos": begin})
+        audio = mix(takes)
         silence = round(pauses[k]["secs"] * RATE) if k < len(pauses) else 0
         pieces += [audio, np.zeros(silence, np.float32)]
         # Mouth values are per frame from the line's start: fill up to where this part begins, then add it.
-        if len(audio):
-            mo, mw = mouth_track(audio)
-            first = round(t * FPS)
-            opens = opens[:first] + [0.0] * (first - len(opens)) + mo
-            wides = wides[:first] + [0.5] * (first - len(wides)) + mw
+        first = round(t * FPS)
+        for take, (opens, wides) in zip(takes, tracks):
+            if len(take):
+                mo, mw = mouth_track(take)
+                opens[first:] = []
+                wides[first:] = []
+                opens += [0.0] * (first - len(opens)) + mo
+                wides += [0.5] * (first - len(wides)) + mw
         t += (len(audio) + silence) / RATE
         begin = end
     n = max(1, int(np.ceil(t * FPS)))
-    opens += [0.0] * (n - len(opens))
-    wides += [0.5] * (n - len(wides))
+    for opens, wides in tracks:
+        opens += [0.0] * (n - len(opens))
+        wides += [0.5] * (n - len(wides))
 
     def at(marker):
         p = parts[marker["part"]]
         return p["start"] + marker_time(p["audio"], p["text"], marker["pos"] - p["pos"])
-    return np.concatenate(pieces), opens, wides, at
+    return np.concatenate(pieces), tracks, at
+
+
+def mix(takes):
+    """Several voices at once, a little quieter each so that together they aren't distorted."""
+    if len(takes) == 1:
+        return takes[0]
+    out = np.zeros(max(len(a) for a in takes), np.float32)
+    for a in takes:
+        out[:len(a)] += a / np.sqrt(len(takes))
+    return out / max(1.0, float(np.abs(out).max(initial=0)))
 
 
 def mouth_track(samples):
@@ -655,7 +736,7 @@ def mark_addressees(timeline):
     for L in (e for e in timeline if e["type"] == "line"):
         def over(shots):  # the latest OVER wins
             return next((c["target"] for c in reversed(shots)
-                         if c["shot"] == "OVER" and c["target"] and c["target"] != L["who"]), None)
+                         if c["shot"] == "OVER" and c["target"] and c["target"] not in speakers(L)), None)
         running = [c for c in cams if c["start"] <= L["start"]][-1:]
         fresh = [c for c in running if c["start"] == L["start"]] + \
                 [c for c in cams if L["start"] < c["start"] < L["end"]]
@@ -663,6 +744,30 @@ def mark_addressees(timeline):
         to = L.get("to") or over(fresh) or carry or over(running)
         if to:
             L["to"] = to
+
+
+def reading_time(text):
+    """Seconds a balloon stays up at least, so there's time to read it."""
+    return max(1.5, 0.7 + len(text) / 15)
+
+
+def time_balloons(balloons):
+    """Give each balloon its end. It stays until its line ends, or longer if it needs reading time, but
+    then it makes way for the next balloon. A character's new balloon always replaces their old one."""
+    balloons.sort(key=lambda b: b["start"])
+    for i, b in enumerate(balloons):  # two at the same moment, "ALL" then "Pam": Pam gets only her own
+        for later in balloons[i + 1:]:
+            if later["start"] == b["start"]:
+                b["who"] = [w for w in b["who"] if w not in later["who"]]
+    balloons = [b for b in balloons if b["who"]]
+    for i, b in enumerate(balloons):
+        line_end = b.pop("line_end")
+        b["end"] = max(line_end, b["start"] + reading_time(b["text"]))
+        for later in balloons[i + 1:]:
+            if set(later["who"]) & set(b["who"]) or later["start"] >= line_end:
+                b["end"] = min(b["end"], later["start"])
+        b["end"] = round(b["end"], 3)
+    return balloons
 
 
 def build(script_text, style=None, resolution=None):
@@ -679,7 +784,7 @@ def build(script_text, style=None, resolution=None):
                                                       [c.get("sex", "") for c in plan["characters"]])):
         c["voice"] = v
     pieces, t = [np.zeros(int(LEAD_IN * RATE), np.float32)], LEAD_IN
-    timeline, actions = [], []  # actions: who starts which gesture when
+    timeline, actions, balloons = [], [], []  # actions: who starts which gesture when
     for i, ev in enumerate(plan["events"]):
         if ev["type"] == "pause":
             pieces.append(np.zeros(int(ev["secs"] * RATE), np.float32))
@@ -687,30 +792,35 @@ def build(script_text, style=None, resolution=None):
             timeline.append({**ev, "start": round(t - ev["secs"], 3)})
         elif ev["type"] == "camera":
             timeline.append({**ev, "start": round(t, 3)})
-        elif ev["type"] == "action":  # everyone named does it together; nobody speaks meanwhile
-            ln = max([GESTURE_LEN.get(g["name"], 0) for g in ev["gestures"]] + [0])
+        elif ev["type"] == "action":  # a group gesture or a silent balloon; nobody speaks meanwhile
+            shown = ev.get("balloons", [])
+            ln = max([GESTURE_LEN.get(g["name"], 0) for g in ev["gestures"]] + [reading_time(b["text"]) for b in shown] + [0])
+            balloons += [{"who": b["who"], "text": b["text"], "start": round(t, 3), "line_end": t + ln} for b in shown]
             for g in ev["gestures"]:
                 actions += [{"who": w, "name": g["name"], "start": round(t, 3)} for w in g["who"]]
             pieces.append(np.zeros(int((ln + GAP) * RATE), np.float32))
             timeline.append({"type": "action", "start": round(t, 3), "end": round(t + ln, 3)})
             t += ln + GAP
         else:
-            c = chars[ev["who"]]
-            audio, mo, mw, place_time = speak_line(voices, ev, c, os.path.join(jd, f"line{i:03d}.wav"))
+            audio, tracks, place_time = speak_line(voices, ev, [chars[w] for w in speakers(ev)], os.path.join(jd, f"line{i:03d}.wav"))
             dur = len(audio) / RATE
             for g in ev["gestures"]:
                 at = round(t + place_time(g), 3)
                 actions += [{"who": w, "name": g["name"], "start": at} for w in g["who"]]
-            line = {k: v for k, v in ev.items() if k not in ("cuts", "gestures", "gesture", "looks", "pauses")}
+            line = {k: v for k, v in ev.items() if k not in ("cuts", "gestures", "gesture", "looks", "pauses", "with", "balloons")}
             first = [k["to"] for k in ev["looks"] if place(k) == (0, 0)]  # [LOOK Pam] at the start of the line
             if first:
                 line["to"] = first[-1]
             line["looks"] = [{"to": k["to"], "start": round(t + place_time(k), 3)}
                              for k in ev["looks"] if place(k) > (0, 0)]
-            timeline.append({**line, "start": round(t, 3), "end": round(t + dur, 3), "mouth": mo, "wide": mw})
+            timeline.append({**line, "start": round(t, 3), "end": round(t + dur, 3), "mouth": tracks[0][0], "wide": tracks[0][1]})
+            if ev.get("with"):  # the others speaking this line, each with their own mouth movements
+                timeline[-1]["with"] = [{"who": w, "mouth": mo, "wide": mw} for w, (mo, mw) in zip(ev["with"], tracks[1:])]
+            balloons += [{"who": b["who"], "text": b["text"], "start": round(t + place_time(b), 3), "line_end": t + dur}
+                         for b in ev["balloons"]]
             for c in ev["cuts"]:  # camera changes partway through the line
                 timeline.append({"type": "camera", "shot": c["shot"], "target": c["target"],
-                                 "other": ev["who"] if c["target"] != ev["who"] else None,
+                                 "other": next((w for w in speakers(ev) if w != c["target"]), None),
                                  "start": round(t + place_time(c), 3)})
             pieces.append(audio)
             pieces.append(np.zeros(int(GAP * RATE), np.float32))
@@ -728,7 +838,7 @@ def build(script_text, style=None, resolution=None):
               "title": plan["title"], "set": plan["set"], "style": style or plan["style"],
               "characters": plan["characters"],
               "timeline": timeline, "actions": sorted(actions, key=lambda a: a["start"]),
-              "gesture_len": GESTURE_LEN, "warnings": plan["notes"] + env_notes + voices.warnings}
+              "balloons": time_balloons(balloons), "gesture_len": GESTURE_LEN, "warnings": plan["notes"] + env_notes + voices.warnings}
     with open(os.path.join(jd, "plan.json"), "w") as f:
         json.dump(result, f)
     return result

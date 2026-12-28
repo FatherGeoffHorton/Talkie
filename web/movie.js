@@ -411,6 +411,9 @@ function gesturePose(name, t) {
 let movie = null;   // data from server + derived info
 let cast = {};      // name -> character object
 
+// Everyone who speaks a line: "who", and anyone speaking along "with" them.
+const speakers = (line) => [line.who, ...(line.with || []).map(w => w.who)];
+
 function prepare(data) {
   // clear old characters
   Object.values(cast).forEach(ch => scene.remove(ch.root));
@@ -429,6 +432,8 @@ function prepare(data) {
   const spots = places(n);
   data.characters.forEach((c, i) => { cast[c.name] = makeCharacter(c, spots[i]); cast[c.name].index = i; });
 
+  sizeOverlay();
+
   const lines = data.timeline.filter(e => e.type === 'line');
   // decide the camera for every moment: list of {start, shot, target, other}
   const shots = [];
@@ -436,8 +441,9 @@ function prepare(data) {
   let auto = false, autoCount = 0;
   const names = data.characters.map(c => c.name);
   const otherOf = (who, idx) => {
-    for (let j = idx; j < lines.length; j++) if (lines[j].who !== who) return lines[j].who;
-    for (let j = idx - 1; j >= 0; j--) if (lines[j].who !== who) return lines[j].who;
+    const speaks = (L) => speakers(L).find(x => x !== who);
+    for (let j = idx; j < lines.length; j++) if (speaks(lines[j])) return speaks(lines[j]);
+    for (let j = idx - 1; j >= 0; j--) if (speaks(lines[j])) return speaks(lines[j]);
     return names.find(x => x !== who) || who;
   };
   let lineIdx = 0;
@@ -452,17 +458,18 @@ function prepare(data) {
     } else if (e.type === 'line') {
       if (auto) {
         const k = autoCount++;
-        const prev = lineIdx > 0 ? lines[lineIdx - 1].who : null;
+        const prev = lineIdx > 0 ? speakers(lines[lineIdx - 1]).find(x => x !== e.who) : null;  // null: same speaker
         let s;
-        if (k === 0 || (k % 5 === 4 && names.length > 1)) s = { shot: 'TWO', target: '' };
-        else if (prev && prev !== e.who && k % 2 === 1) s = { shot: 'OVER', target: cast[e.to] ? e.to : prev, other: e.who };  // over whoever they're talking to
+        if (k === 0 || (k % 5 === 4 && names.length > 1) || e.with) s = { shot: 'TWO', target: '' };
+        else if (prev && k % 2 === 1) s = { shot: 'OVER', target: cast[e.to] ? e.to : prev, other: e.who };  // over whoever they're talking to
         else s = { shot: 'CLOSE', target: e.who };
         shots.push({ start: e.start, ...s });
       } else {
         // keep OVER shots pointed at whoever is talking now
         const cur = shots[shots.length - 1];
-        if (cur.shot === 'OVER' && e.who !== cur.target && cur.other !== e.who)
-          shots.push({ ...cur, start: e.start, other: e.who });
+        const facing = speakers(e).filter(x => x !== cur.target);
+        if (cur.shot === 'OVER' && facing.length && !facing.includes(cur.other))
+          shots.push({ ...cur, start: e.start, other: facing[0] });
       }
       lineIdx++;
     }
@@ -547,11 +554,13 @@ function lookYaw(ch, curIdx, t) {
   const target = (idx) => {
     const L = lines[idx];
     if (!L) return null;
-    if (L.who !== name) return L.who;
+    const group = speakers(L);
+    if (!group.includes(name)) return L.who;
     if (L.to && cast[L.to]) return L.to;
-    for (let j = idx - 1; j >= 0; j--) if (lines[j].who !== name) return lines[j].who;
-    for (let j = idx + 1; j < lines.length; j++) if (lines[j].who !== name) return lines[j].who;
-    return null;
+    // whoever else spoke last, or will next; if possible, someone who isn't speaking along now
+    const order = [...lines.slice(0, idx).reverse(), ...lines.slice(idx + 1)].flatMap(speakers);
+    return order.find(x => !group.includes(x)) || Object.keys(cast).find(x => group.length > 1 && !group.includes(x))
+      || [...order, ...group].find(x => x !== name) || null;
   };
   const yawTo = (who) => {
     if (!who || !cast[who]) return 0;
@@ -559,7 +568,7 @@ function lookYaw(ch, curIdx, t) {
     return clamp(Math.atan2(d.x, d.z + 0.0001) - ch.root.rotation.y, -1.2, 1.2) * 0.35;
   };
   // [LOOK]s partway through a line this character speaks
-  const looksIn = (idx) => (lines[idx] && lines[idx].who === name && lines[idx].looks) || [];
+  const looksIn = (idx) => (lines[idx] && speakers(lines[idx]).includes(name) && lines[idx].looks) || [];
   const before = looksIn(curIdx - 1);
   let was = before.length ? before[before.length - 1].to : target(curIdx - 1), now = target(curIdx);
   let since = cur.start;
@@ -567,8 +576,9 @@ function lookYaw(ch, curIdx, t) {
   return lerp(yawTo(was), yawTo(now), smooth((t - since) / 0.45));
 }
 
-// Everything about how a character is posed at time t. The keys are the ones gesturePose() uses.
-function poseAt(ch, cur, speaking, lookY, t) {
+// Everything about how a character is posed at time t. `voice` has their mouth movements if they're
+// speaking, in a line that began at `start`. The keys are the ones gesturePose() uses.
+function poseAt(ch, voice, start, lookY, t) {
   const ph = ch.index * 1.7, { fps } = movie;  // ph: so characters don't all move in step
   const p = {
     headX: Math.sin(t * 0.9 + ph) * 0.03, headY: lookY, headZ: Math.sin(t * 0.7 + ph * 2) * 0.03,
@@ -583,12 +593,12 @@ function poseAt(ch, cur, speaking, lookY, t) {
     if (a.who === ch.c.name) gest = a;
   }
   const g = (gest && gesturePose(gest.name, t - gest.start)) || {};
-  if (speaking) {
-    p.headX -= sample(cur.mouth, (t - cur.start) * fps) * 0.07;
+  if (voice) {
+    p.headX -= sample(voice.mouth, (t - start) * fps) * 0.07;
     p.headZ += Math.sin(t * 3 + ph) * 0.03;
     // hands move with the words, but give way to a gesture so the two don't add up
     const calm = 1 - (g.weight || 0);
-    const beat = sample(cur.mouth, (t - cur.start) * fps - 3);
+    const beat = sample(voice.mouth, (t - start) * fps - 3);
     p.rEl -= (0.5 + beat * 0.35) * calm; p.rShx -= (0.15 + beat * 0.1) * calm;
     p.lEl -= (0.3 + Math.sin(t * 2 + ph) * 0.1) * calm;
   }
@@ -609,16 +619,17 @@ function renderAt(t) {
   const cur = lines[curIdx];
 
   for (const ch of Object.values(cast)) {
-    const speaking = cur && cur.who === ch.c.name && t < cur.end;
-    const lookY = lookYaw(ch, curIdx, t), pose = poseAt(ch, cur, speaking, lookY, t);
+    // this character's mouth movements, if they're speaking now
+    const voice = cur && t < cur.end ? [cur, ...(cur.with || [])].find(w => w.who === ch.c.name) : null;
+    const lookY = lookYaw(ch, curIdx, t), pose = poseAt(ch, voice, cur && cur.start, lookY, t);
     const ph = ch.index * 1.7;
     ch.torso.scale.y = 1 + Math.sin(t * 2.1 + ph) * 0.006;  // breathing
 
     // ---- mouth: follows the voice; a laugh opens it, speaking or not
     let open = 0, wide = 0.5;
-    if (speaking) {
+    if (voice) {
       const fi = (t - cur.start) * fps;
-      open = sample(cur.mouth, fi); wide = sample(cur.wide, fi);
+      open = sample(voice.mouth, fi); wide = sample(voice.wide, fi);
     }
     open = Math.max(open, pose.mouthOpen);
     ch.mouth.scale.set(0.85 + (wide - 0.5) * 0.45 - open * 0.15, 0.12 + open * 0.95, 0.35);
@@ -650,7 +661,7 @@ function renderAt(t) {
       ch.thumb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
     }
     ch.brows.forEach((b, i) => {
-      b.position.y = 0.395 + pose.browUp * 0.03 + (speaking ? open * 0.012 : 0);
+      b.position.y = 0.395 + pose.browUp * 0.03 + (voice ? open * 0.012 : 0);
       if (ch.c.hat === 'cap') b.position.y = Math.min(b.position.y, CAP_BROW_TOP);
       b.position.z = foreheadZ(b.position.x, b.position.y) + 0.012;
       const { x, y } = b.position;  // turned to follow the forehead's curve toward the temple
@@ -662,11 +673,130 @@ function renderAt(t) {
   // ---- camera
   let s = shots[0];
   for (const sh of shots) if (sh.start <= t) s = sh;
+  aimCamera(s, t);
+  renderer.render(scene, camera);
+  drawBalloons(s, t);
+}
+
+function aimCamera(s, t) {
   const { pos, look, fov } = shotCamera(s, t);
   camera.position.copy(pos);
   camera.fov = fov; camera.updateProjectionMatrix();
   camera.lookAt(look);
-  renderer.render(scene, camera);
+  camera.updateMatrixWorld();
+}
+
+// ------------------------------------------------------------------ text balloons
+// Balloons are drawn flat, on a see-through picture laid over the finished frame.
+const overlay = document.createElement('canvas'), pen = overlay.getContext('2d');
+const overlayCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), overlayScene = new THREE.Scene();
+const overlaySheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2),
+  new THREE.MeshBasicMaterial({ transparent: true, premultipliedAlpha: true, depthTest: false, toneMapped: false }));
+overlayScene.add(overlaySheet);
+const BALLOON_FONT = '"Comic Sans MS", "Comic Neue", "Chalkboard SE", sans-serif';
+
+function sizeOverlay() {  // for each movie, since each has its own picture size
+  overlay.width = W; overlay.height = H;
+  const m = overlaySheet.material;
+  if (m.map) m.map.dispose();
+  m.map = new THREE.CanvasTexture(overlay);
+  m.map.colorSpace = THREE.SRGBColorSpace;
+  m.map.generateMipmaps = false;
+  m.map.minFilter = THREE.LinearFilter;
+  m.needsUpdate = true;
+}
+
+// Where a character's head is in the picture, in pixels: center and radius. For someone behind the
+// camera, that's a point well outside the picture on the correct side.
+function headOnScreen(ch) {
+  const p = headPos(ch).applyMatrix4(camera.matrixWorldInverse);
+  if (p.z > -0.3) return { x: p.x < 0 ? -W : 2 * W, y: H * 0.45, r: 0 };
+  const f = H / 2 / Math.tan(camera.fov * Math.PI / 360) / -p.z;  // pixels per meter at that distance
+  return { x: W / 2 + p.x * f, y: H / 2 - p.y * f, r: 0.33 * f };
+}
+
+// Break the words into lines, in a font small enough for the balloon to fit the picture.
+function layoutBalloon(text) {
+  for (let size = H * 0.05; ; size *= 0.9) {
+    pen.font = `${size}px ${BALLOON_FONT}`;
+    const widest = Math.min(W * 0.42, size * 13), rows = [''];
+    for (const word of text.split(/\s+/)) {
+      const longer = rows[rows.length - 1] ? rows[rows.length - 1] + ' ' + word : word;
+      if (pen.measureText(longer).width <= widest || !rows[rows.length - 1]) rows[rows.length - 1] = longer;
+      else rows.push(word);
+    }
+    const w = Math.max(...rows.map(r => pen.measureText(r).width)) + size * 1.5, h = rows.length * size * 1.25 + size * 0.9;
+    if ((h <= H * 0.4 && w <= W * 0.6) || size < H * 0.02) return { rows, size, w, h };
+  }
+}
+
+// Choose a spot: above the owner's head if there's room, and never over a face if that can be helped.
+function placeBalloon(box, owners, heads, taken) {
+  const { w, h, size } = box, edge = H * 0.025;
+  const overlap = (x, y, b) => Math.max(0, Math.min(x + w, b.x + b.w) - Math.max(x, b.x))
+    * Math.max(0, Math.min(y + h, b.y + b.h) - Math.max(y, b.y)) / Math.min(w * h, b.w * b.h || 1);
+  // each face with a margin around it, which leaves room for the balloon's tail
+  const faces = heads.filter(p => p.r).map(({ x, y, r }) => {
+    const m = r + size * 0.9;
+    return { x: x - m, y: y - m, w: 2 * m, h: 2 * m };
+  });
+  const sides = owners.filter(p => !p.r).map(p => p.x < 0);  // owners outside the picture: keep off that edge
+  const leftEdge = edge + (sides.includes(true) ? size * 1.5 : 0), rightEdge = edge + (sides.includes(false) ? size * 1.5 : 0);
+  const cx = clamp(owners.reduce((a, p) => a + p.x, 0) / owners.length, 0, W);
+  const top = Math.min(...owners.map(p => p.y - p.r));
+  let best = null;
+  for (let i = 0; i <= 24; i++) for (let j = 0; j <= 16; j++) {
+    const x = lerp(leftEdge, W - rightEdge - w, i / 24), y = lerp(edge, H - edge - h, j / 16);
+    const away = Math.hypot(x + w / 2 - cx, y + h - (top - H * 0.05)) / H;
+    const cost = away + faces.reduce((a, f) => a + 4 * overlap(x, y, f), 0) + taken.reduce((a, b) => a + 12 * overlap(x, y, b), 0);
+    if (!best || cost < best.cost) best = { x, y, w, h, cost };
+  }
+  return best;
+}
+
+function drawBalloons(s, t) {
+  const showing = (movie.balloons || []).filter(b => b.start <= t && t < b.end);
+  if (!showing.length) return;
+  showing.sort((a, b) => a.who.length - b.who.length);  // one character's own balloon gets first choice of spot
+  pen.clearRect(0, 0, W, H);
+  // A balloon keeps its place for a whole shot, so it's placed as if at the moment it (or the shot) began.
+  const all = Object.values(cast), taken = [], line = Math.max(1.5, H * 0.006);
+  const boxes = showing.map(b => {
+    aimCamera(s, Math.max(s.start, b.start));
+    const layout = layoutBalloon(b.text);
+    const spot = placeBalloon(layout, b.who.map(w => headOnScreen(cast[w])), all.map(headOnScreen), taken);
+    taken.push(spot);
+    return { ...layout, ...spot, who: b.who };
+  });
+  aimCamera(s, t);
+  for (const b of boxes.reverse()) {  // shared balloons first, so their tails pass behind the others
+    const shape = new Path2D(), r = Math.min(b.h / 2, b.size * 1.3);
+    shape.roundRect(b.x, b.y, b.w, b.h, r);
+    const shapes = [shape];
+    for (const w of b.who) {  // a tail toward each owner's head, stopping just short of it
+      const p = headOnScreen(cast[w]);
+      if (p.x < 0 || p.x > W) { p.y = b.y + b.h / 2; p.r = 0; }  // out of the picture: point off that side
+      const bx = clamp(p.x, b.x + r + b.size * 0.4, b.x + b.w - r - b.size * 0.4), by = clamp(p.y, b.y + b.h * 0.35, b.y + b.h * 0.65);
+      const dx = p.x - bx, dy = p.y - by, d = Math.hypot(dx, dy) || 1, reach = d - p.r * 1.05;
+      const tip = { x: clamp(bx + dx / d * reach, line, W - line), y: clamp(by + dy / d * reach, line, H - line) };
+      const half = b.size * 0.4, tail = new Path2D();
+      tail.moveTo(bx - dy / d * half, by + dx / d * half);
+      tail.lineTo(tip.x, tip.y);
+      tail.lineTo(bx + dy / d * half, by - dx / d * half);
+      tail.closePath();
+      if (reach > 0) shapes.push(tail);
+    }
+    // all the outlines first, then all the insides, so the pieces join into one shape
+    pen.lineJoin = 'round'; pen.lineWidth = line * 2; pen.strokeStyle = '#15151a'; pen.fillStyle = '#ffffff';
+    shapes.forEach(p => pen.stroke(p));
+    shapes.forEach(p => pen.fill(p));
+    pen.font = `${b.size}px ${BALLOON_FONT}`; pen.fillStyle = '#15151a'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
+    b.rows.forEach((row, i) => pen.fillText(row, b.x + b.w / 2, b.y + b.h / 2 + (i - (b.rows.length - 1) / 2) * b.size * 1.25));
+  }
+  overlaySheet.material.map.needsUpdate = true;
+  renderer.autoClear = false;
+  renderer.render(overlayScene, overlayCamera);
+  renderer.autoClear = true;
 }
 
 // Send one frame, trying again if the connection fails (as it can on a very busy computer).

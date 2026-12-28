@@ -34,7 +34,7 @@ script.txt ──► server.py ──► plan.json ──► web/movie.js ──
 | `tools/frames.py` | Renders a few still frames, for checking changes. |
 | `tests/` | Automatic tests. |
 
-`plan.json` is the contract between `server.py` and `movie.js`. It holds the title, set, style, picture size, each character's settings (name, sex, colors, hat, hair, outfit, voice), a timeline of camera, pause, action and line events, and a list of `actions`: who starts which gesture when. Line events carry their start and end times and the mouth-shape track. `movie.js` never reads the script, only the plan.
+`plan.json` is the contract between `server.py` and `movie.js`. It holds the title, set, style, picture size, each character's settings (name, sex, colors, hat, hair, outfit, voice), a timeline of camera, pause, action and line events, a list of `actions` (who starts which gesture when) and a list of `balloons` (whose, what they say, and when). Line events carry their start and end times and the mouth-shape track, plus one track in `with` for each other character speaking the same line. `movie.js` never reads the script, only the plan.
 
 ## Two places to change
 
